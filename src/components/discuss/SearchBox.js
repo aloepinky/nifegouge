@@ -1,13 +1,16 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBuiltInSyllabus } from './DiscussData';
 import { itemList, useItemIndexVersion } from './registry';
 import { prefetchItem } from './discussApi';
 import { rowSearchable } from './SyllabusContext';
 import { useDiscussBase } from './paths';
+import { SelectedSyllabusContext } from './RandomPage';
 
-// Jump straight to an event, a block or a discuss item. The index is built from the Delta
-// syllabus and the item index, so there is nothing to keep in step with the pages themselves;
+// Jump straight to an event, a block or a discuss item. The index is built from the syllabus
+// the reader has selected (the built-in until they pick another; on an item page, the one they
+// last opened) and the item index, so an event found is that syllabus's event page. There is
+// nothing to keep in step with the pages themselves;
 // it is rebuilt when either changes (a page created, an event list edited).
 //
 // An item is searchable under every wording the JPPT gives it as well as its own title: N4101
@@ -20,32 +23,32 @@ function norm(s) {
   return (s || '').toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-function buildIndex(delta, items, base) {
+function buildIndex(syllabus, items, base) {
   const rows = [];
 
   // Only events and blocks that carry discuss items are indexed. The academics, exams and
   // ground training are not searchable, because there is nothing in them to find.
-  delta.briefedEvents().forEach((e) => {
+  syllabus.briefedEvents().forEach((e) => {
     // A briefed block can hold events the JPPT names no items for (G01's, bar G0102).
-    if (!delta.getEvent(e.id)) return;
+    if (!syllabus.getEvent(e.id)) return;
     rows.push({
       kind: 'event',
       key: `e:${e.id}`,
       label: e.id,
       sub: e.title,
-      to: `${base}/e/${e.id}`,
+      to: syllabus.eventPath(e.id),
       written: true,
       terms: [norm(e.id), norm(e.title)],
     });
   });
 
-  delta.blocks.filter(delta.hasDiscussItems).forEach((b) => {
+  syllabus.blocks.filter(syllabus.hasDiscussItems).forEach((b) => {
     rows.push({
       kind: 'block',
       key: `b:${b.id}`,
       label: b.id,
       sub: b.title,
-      to: `${base}/b/${b.id}`,
+      to: syllabus.blockPath(b.id),
       written: true,
       terms: [norm(b.id), norm(b.title), norm(b.blkName)].filter(Boolean),
     });
@@ -58,7 +61,7 @@ function buildIndex(delta, items, base) {
   const links = {};
   // Label-only rows have no page either, but the event that names them does.
   const unwritten = {};
-  delta.events.forEach((event) => {
+  syllabus.events.forEach((event) => {
     event.items.forEach((row) => {
       if (row.href) {
         if (rowSearchable(row)) links[row.label] = row.href;
@@ -91,7 +94,7 @@ function buildIndex(delta, items, base) {
       key: `u:${label}`,
       label,
       sub: 'no page yet',
-      to: `${base}/e/${unwritten[label]}`,
+      to: syllabus.eventPath(unwritten[label]),
       written: false,
       terms: [norm(label)],
     });
@@ -158,12 +161,13 @@ function SearchBox() {
   const [active, setActive] = useState(0);
   const [open, setOpen] = useState(false);
   const inputRef = useRef(null);
-  const delta = useBuiltInSyllabus();
+  const builtIn = useBuiltInSyllabus();
+  const syllabus = useContext(SelectedSyllabusContext) || builtIn;
   const base = useDiscussBase();
   const version = useItemIndexVersion();
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const index = useMemo(() => buildIndex(delta, itemList(), base), [delta, version, base]);
+  const index = useMemo(() => buildIndex(syllabus, itemList(), base), [syllabus, version, base]);
   const results = useMemo(() => search(index, query), [index, query]);
   const showing = open && results.length > 0;
 
@@ -242,7 +246,7 @@ function SearchBox() {
               }}
               onClick={() => go(row)}
             >
-              <span className="discuss-search-kind">{kindLabel(row, delta.aircraft)}</span>
+              <span className="discuss-search-kind">{kindLabel(row, syllabus.aircraft)}</span>
               <span className="discuss-search-label">{row.label}</span>
               {row.sub && <span className="discuss-search-sub">{row.sub}</span>}
             </li>
