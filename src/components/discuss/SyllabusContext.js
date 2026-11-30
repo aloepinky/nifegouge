@@ -9,8 +9,8 @@ import { currentPath } from '../programs';
 // id `delta-primary`, loaded by DiscussData before anything else renders.
 //
 // Discuss item pages are shared by every syllabus: an item has one canonical URL, however many
-// syllabi brief it. Only Delta carries ?from= event context onto them, because the item page's
-// context strip reads Delta's events.
+// syllabi brief it. Every syllabus carries ?from= event context onto them; one that is not the
+// mount's built-in also carries &s=<its id>, and the item page reads the event from it.
 
 // Re-exported so the many modules that import it from here keep working; it is defined in
 // paths.js beside the context that overrides it per mount.
@@ -128,10 +128,12 @@ export function buildSyllabus({
     if (!row) return null;
     if (row.href) return row.href;
     if (!row.slug) return null;
-    if (!builtIn || !eventId) return `${root}/${row.slug}`;
+    if (!eventId) return `${root}/${row.slug}`;
     const ev = getEvent(eventId);
     const repeats = ev && ev.items.filter((i) => i.slug === row.slug).length > 1;
-    return `${root}/${row.slug}?from=${eventId}${repeats && at != null ? `&at=${at}` : ''}`;
+    // Any other syllabus names itself (`&s=`), since its event ids may be the built-in's too
+    // (the E-2D's FAM2103 is not the P-8's).
+    return `${root}/${row.slug}?from=${eventId}${builtIn ? '' : `&s=${id}`}${repeats && at != null ? `&at=${at}` : ''}`;
   };
 
   return {

@@ -383,8 +383,7 @@ function itemName(row) {
 }
 
 // A neighbour with no page yet is named but not linked.
-function StripLink({ row, eventId, at, children }) {
-  const s = useSyllabus();
+function StripLink({ syllabus: s, row, eventId, at, children }) {
   const to = s.rowTo(row, eventId, at);
   if (!to) return <span className="discuss-strip-end">{children}</span>;
   return row.slug ? <ItemLink slug={row.slug} to={to}>{children}</ItemLink> : <Link to={to}>{children}</Link>;
@@ -392,8 +391,7 @@ function StripLink({ row, eventId, at, children }) {
 
 // The "you got here from event X" strip: position in that event's list, and prev/next
 // through it. Absent when the page is visited by its canonical URL.
-function EventStrip({ event, position }) {
-  const s = useSyllabus();
+function EventStrip({ syllabus: s, event, position }) {
   return (
     <nav className="discuss-strip" aria-label={`${event.id} discuss items`}>
       <Link className="discuss-strip-event" to={s.eventPath(event.id)}>
@@ -404,12 +402,12 @@ function EventStrip({ event, position }) {
       </span>
       <span className="discuss-strip-nav">
         {position.prev ? (
-          <StripLink row={position.prev} eventId={event.id} at={position.index - 1}>← {itemName(position.prev)}</StripLink>
+          <StripLink syllabus={s} row={position.prev} eventId={event.id} at={position.index - 1}>← {itemName(position.prev)}</StripLink>
         ) : (
           <span className="discuss-strip-end">← start</span>
         )}
         {position.next ? (
-          <StripLink row={position.next} eventId={event.id} at={position.index + 1}>{itemName(position.next)} →</StripLink>
+          <StripLink syllabus={s} row={position.next} eventId={event.id} at={position.index + 1}>{itemName(position.next)} →</StripLink>
         ) : (
           <span className="discuss-strip-end">end →</span>
         )}
@@ -769,7 +767,7 @@ function ItemPage({ record, readOnly = false, banner = null }) {
   // syllabus that briefs it, and answering with Delta's events for a reader who came from
   // another one is simply the wrong list. So they are built against the syllabus the reader
   // last opened, which is the same choice Random page draws from. Everything else here
-  // (?from=, Briefed on, prev/next) stays Delta.
+  // (Briefed on) stays Delta; ?from= with &s= reads the chosen syllabus's event.
   const gs = useContext(SelectedSyllabusContext) || s;
   const item = record.item;
   const rev = record.rev;
@@ -999,8 +997,11 @@ function ItemPage({ record, readOnly = false, banner = null }) {
   const lastUpdated = record.contentUpdatedAt || record.updatedAt;
   const numbersState = stateOf('numbers', numbersBlock(view));
 
-  const fromEvent = s.getEvent(params.get('from'));
-  const position = s.positionIn(fromEvent, view.slug, params.get('at'));
+  // The event the reader came from, read from the syllabus they came through: the built-in,
+  // or (`&s=`) the one they last opened, which is the one whose event page linked here.
+  const via = params.get('s') && gs.id === params.get('s') ? gs : s;
+  const fromEvent = via.getEvent(params.get('from'));
+  const position = via.positionIn(fromEvent, view.slug, params.get('at'));
   const briefedIn = s.eventsListing(view.slug);
   const hasNumbers = !view.stub && view.numbers && view.numbers.length > 0;
   const seeAlso = (view.seeAlso || []).map(resolveLink).filter(Boolean);
@@ -1111,7 +1112,7 @@ function ItemPage({ record, readOnly = false, banner = null }) {
           </p>
         )}
       </header>
-      {fromEvent && position && <EventStrip event={fromEvent} position={position} />}
+      {fromEvent && position && <EventStrip syllabus={via} event={fromEvent} position={position} />}
       {!readOnly && <SlugOptions />}
     </>
   );
