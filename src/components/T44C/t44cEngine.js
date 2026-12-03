@@ -255,6 +255,9 @@ const GEN = { itt: 45, ff: 8, tau: 3 };
 const PROP = {
   feathered: 400,
   featherTau: 11,
+  // Feathered by hand (Runup 4), held 3 s: below 800 rpm by then (about 670), as the FTI's check
+  // needs (the user, 2026-11-30). No clip shows a hand feather.
+  manualTau: 4,
   featherTrq: 150, // lb-ft a feathered prop adds at low idle, fading out by 67 % N1
   detent: 1710,
   overspeed: 2000,
@@ -771,7 +774,7 @@ function stepEngine(e0, dt, load = 0, fx = {}) {
       const pts = s[k] || NORMAL[k];
       if (inTable(pts)) e[k] = at(pts, t);
       else if (s === HUNG) e[k] = toward(e[k], HUNG.beyond[k][0], HUNG.beyond[k][1], dt);
-      else if (k === 'np' && feathered) e.np = toward(e.np, PROP.feathered, PROP.featherTau, dt);
+      else if (k === 'np' && feathered) e.np = toward(e.np, PROP.feathered, e.feathering ? PROP.featherTau : PROP.manualTau, dt);
       else e[k] = toward(e[k], k === 'np' ? npGoal : trqGoal, k === 'np' ? unfeatherTau : IDLE.tau, dt);
     }
 
@@ -1266,37 +1269,41 @@ const PRIMARY_GOV = [
   { wait: 6 },
   { do: [{ side: 'both', prop: 'fwd' }] },
 ];
+// Runup 4: the props back to full forward 3 s after the click, so Np turns and rises from
+// there (the user, 2026-11-30).
 const MANUAL_FEATHER = [
   { do: [{ side: 'both', prop: 'feather' }] },
-  { wait: 10 },
+  { wait: 3 },
   { do: [{ side: 'both', prop: 'fwd' }] },
 ];
 const flashing = (side) => (s) => s.engines[side].feathering;
+// Run at half the time it took at 9718's pace (84 s from the power lever click; the user,
+// 2026-11-30): the levers eased back at 5 % N1 a second and the pauses halved. The ENG AUTO
+// IGN switches are the student's click after it (Runup 8 h), then the generator load.
+const AF_RATE = 5;
 const AUTOFEATHER_TEST = [
   { do: [{ drawAuto: true }, { highlight: ['Torque'] }] },
   { if: (s) => SIDES.some((side) => s.engines[side].trq < 460), do: [{ side: 'both', pwr: 83.3 }] },
   { until: fourLit, max: 10 },
-  { wait: 2 },
-  { do: [{ side: 'L', pwr: IDLE.low.n1, rate: 1 }] },
+  { wait: 1 },
+  { do: [{ side: 'L', pwr: IDLE.low.n1, rate: AF_RATE }] },
   { until: flashing('L'), max: 60 },
   { do: [{ side: 'L', pwrHold: true }] },
-  { wait: 1 },
+  { wait: 0.5 },
   { do: [{ highlight: NP }] },
   { until: below800('L'), max: 60 },
   { do: [{ side: 'L', pwr: 83.3 }] },
   { until: fourLit, max: 20 },
-  { wait: 2 },
-  { do: [{ highlight: ['Torque'] }, { side: 'R', pwr: IDLE.low.n1, rate: 1 }] },
+  { wait: 1 },
+  { do: [{ highlight: ['Torque'] }, { side: 'R', pwr: IDLE.low.n1, rate: AF_RATE }] },
   { until: flashing('R'), max: 60 },
   { do: [{ side: 'R', pwrHold: true }] },
-  { wait: 1 },
+  { wait: 0.5 },
   { do: [{ highlight: NP }] },
   { until: below800('R'), max: 60 },
   { do: [{ highlight: [] }, { side: 'both', pwr: 0 }] },
-  { wait: 4 },
+  { wait: 1 },
   { do: [{ afTest: false }] },
-  { wait: 2 },
-  { do: [{ side: 'both', autoIgn: false }] },
 ];
 
 // What a step's control does to the engines, by procedure and step id: the start procedures,
@@ -1368,6 +1375,9 @@ export const STEP_EVENTS = {
     'er8:Autoignition': [{ side: 'both', autoIgn: true }],
     er8: [{ afTest: true }],
     'er8:Power Lever': [{ script: AUTOFEATHER_TEST }],
+    // h. The ENG AUTO IGN switches off: the sequence's second Autoignition click, which also
+    // fires `er8:Autoignition` first.
+    'er8#5': [{ side: 'both', autoIgn: false }],
   },
   'anti-ice-check': {
     ai1: [{ propDeice: true }],
@@ -1401,10 +1411,11 @@ export const gateOf = (stepId, procedure) => GATED.has(stepId)
   || (procedure === 'abnormal-start' && stepId === 'as3');
 
 export function gate(state, stepId, piece, procedure) {
-  // A watched piece (`:<piece>`): only Engine Runup 8's generator load is held, until the
-  // autofeather test is over (the user, 2026-11-19).
+  // A watched piece (`:<piece>`): only Engine Runup 8's generator load and the ENG AUTO IGN
+  // switches going off are held, until the autofeather test is over (the user, 2026-11-19).
   if (piece && piece.startsWith(':')) {
-    return stepId === 'er8' && piece === ':Generator Load' && state.script
+    return stepId === 'er8' && state.script && state.script.steps === AUTOFEATHER_TEST
+      && (piece === ':Generator Load' || piece === ':Autoignition')
       ? 'The autofeather test is still running.' : null;
   }
   // Abnormal Start 3, "Starter - Off (at 40 seconds)": by the starter's own time, not the

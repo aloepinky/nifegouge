@@ -662,9 +662,10 @@ const ENGINE_RUNUP = {
     }),
     item('er8', 'Autofeather/Autoignition', 'CHECKED/OFF', 'LS', {
       watch: ['Condition Lever', 'Autoignition', 'Power Lever', 'Generator Load'],
-      // a, c, d, then e: the power levers run the test. Then the generator load, once the test
-      // is over, for the note's N1 reset per NATOPS Figure 4.3-1 (the user, 2026-11-19).
-      sequence: ['Condition Lever', 'Autoignition', CONTROL, 'Power Lever', 'Generator Load'],
+      // a, c, d, then e: the power levers run the test. Then h, the ENG AUTO IGN switches off,
+      // and the generator load, once the test is over, for the note's N1 reset per NATOPS
+      // Figure 4.3-1 (the user, 2026-11-19 and 2026-11-30).
+      sequence: ['Condition Lever', 'Autoignition', CONTROL, 'Power Lever', 'Autoignition', 'Generator Load'],
       shows: {
         Autoignition: ARMED_IGN,
         Autofeather: [...ARMED_IGN, ...ARMED_FEATHER],

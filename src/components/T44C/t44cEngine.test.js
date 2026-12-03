@@ -285,9 +285,12 @@ describe('the engine runup (IMG_9718, 9737)', () => {
   });
 
   it('feathers both props by hand and brings them back to 900 to 1100 rpm (Runup 4)', () => {
-    let s = runFor(fireAll(idle, 'er4'), 9);
-    expect(s.engines.L.np).toBeLessThan(800);
-    expect(s.engines.L.trq).toBeGreaterThan(200); // 9718: 266 and 247 feathered
+    // Np falls for 3 s, then turns and climbs (the user, 2026-11-30).
+    let s = runFor(fireAll(idle, 'er4'), 3);
+    const low = s.engines.L.np;
+    expect(low).toBeLessThan(800);
+    expect(s.engines.L.trq).toBeGreaterThan(idle.engines.L.trq);
+    expect(runFor(s, 1).engines.L.np).toBeGreaterThan(low);
     s = runFor(s, 20);
     near(s.engines.L.np, 973, 30);
   });
@@ -345,6 +348,8 @@ describe('the engine runup (IMG_9718, 9737)', () => {
     near(s.engines.L.trq, 524, 20);
     expect(lights(fireAll(s, 'er8:Autoignition'))).toEqual(expect.arrayContaining(['LH AUTO IGNITION ARMED', 'RH AUTO IGNITION ARMED']));
     for (const k of ['er8:Autoignition', 'er8', 'er8:Power Lever']) s = fireAll(s, k);
+    const t0 = s.t;
+    expect(gate(s, 'er8', ':Autoignition')).toMatch(/still running/);
     s = runFor(s, 4);
     expect(lights(s)).toEqual(expect.arrayContaining(['LH AUTO IGNITION ARMED', 'RH AUTO IGNITION ARMED',
       'LH AUTOFEATHER ARMED', 'RH AUTOFEATHER ARMED']));
@@ -363,7 +368,12 @@ describe('the engine runup (IMG_9718, 9737)', () => {
     expect(seen).toEqual({ swap: true, flash: true, four: true });
     expect(lowest).toBeLessThan(800);
     expect(s.script).toBeNull();
-    // Both at idle, the test switch released and the ENG AUTO IGN switches off: no lights.
+    // Half the 84 s it took at 9718's pace (the user, 2026-11-30).
+    expect(s.t - t0).toBeLessThan(45);
+    // Both at idle and the test switch released; the ENG AUTO IGN switches are still on until
+    // the student's click (h), and then there are no lights.
+    expect(gate(s, 'er8', ':Autoignition')).toBeNull();
+    s = runFor(fireAll(fireAll(s, 'er8:Autoignition'), 'er8#5'), 1);
     expect(lights(s)).toEqual([]);
   });
 

@@ -376,7 +376,7 @@ regenerate, don't hand-edit fixtures; the live flow is edited in the flow editor
 - Extraction rules: media/title boundary is the media column's span; a range-only event id must
   appear in the block's own `2. Events` table; items split on commas outside parens, keeping known
   multi-comma wordings.
-- All syllabi render via `fromDoc()` → `buildSyllabus()`. Delta is `builtIn: true` (keeps `?from=`).
+- All syllabi render via `fromDoc()` → `buildSyllabus()`. Delta is `builtIn: true`; any other syllabus adds `&s=<id>` to `?from=` (and `&at=` for a page an event lists twice).
   Item pages are shared (`/primary/discuss/:slug`, never under `/s/`). `fromDoc` re-matches unmatched
   rows on load; Delta is never re-matched.
 - `buildMatcher`: exact → plurals → spaces → token Dice ≥ 0.8 → containment. `suggest()` is a
@@ -744,7 +744,7 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   piece, `<id>#<n>` the nth piece of its `sequence` (After Start's ids repeat Abnormal Start's,
   hence the procedure). Since the engines answer the levers, multi-control steps list their
   `sequence` (t44cNormals.js; the user, 2026-11-04 and 11-08): Runup 6 is prop, test switch,
-  power (HIGH IDLE leaves the props under 1900 rpm); Runup 8 the condition levers first, the power levers, then the generator load once the test is over (a gate on the watched piece, `:Generator Load`; 2026-11-19); Before Start 8 orders only the crossfeed and the pumps before the battery;
+  power (HIGH IDLE leaves the props under 1900 rpm); Runup 8 the condition levers first, the power levers, then the ENG AUTO IGN switches off and the generator load once the test is over (gates on the watched pieces, `:Autoignition` and `:Generator Load`; 2026-11-19 and 11-30; the test runs about 42 s, half 9718's pace); Before Start 8 orders only the crossfeed and the pumps before the battery;
   After Start 7 seven clicks (CLOSED then AUTO is one). The power lever is a position whose
   N1 HIGH IDLE raises only near the idle stop, so LOW IDLE at the 1900 rpm setting leaves
   about 524 lb-ft (the user's figure). Skip fires a step's remaining events and runs the model

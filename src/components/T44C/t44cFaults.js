@@ -198,12 +198,14 @@ export const FAULTS = [
     causes: () => ['A worn or misrigged low idle stop.'] },
   // Engine Runup 4, as the sim showed them (the user's notes, 2026-11-08). The causes are the
   // site's: NATOPS's Runup 4 note speaks only of the idle rpm afterwards.
+  // The props are at FEATHER only 3 s (t44cEngine.js MANUAL_FEATHER), Np down to about 670, so
+  // both faults are read against the other prop, not a fixed rpm.
   { id: 'er-mf-nofeather', procedure: 'engine-runup', step: 'er4', pick: (r) => ({ side: side(r) }),
-    when: (s, p) => { const o = s.engines[p.side === 'L' ? 'R' : 'L']; return s.engines[p.side].prop === 'feather' && o.prop === 'feather' && o.np < 850 && s.engines[p.side].np > 900; },
+    when: (s, p) => { const o = s.engines[p.side === 'L' ? 'R' : 'L']; return s.engines[p.side].prop === 'feather' && o.prop === 'feather' && o.np < s.engines[p.side].np - 60 && s.engines[p.side].np > 900; },
     what: (p) => `The ${name(p.side)} prop did not feather with its lever at FEATHER.`,
     causes: () => ['The prop lever rigging to the governor\'s feathering valve, or the prop\'s feathering mechanism.'] },
   { id: 'er-mf-slow', procedure: 'engine-runup', step: 'er4', pick: (r) => ({ side: side(r) }),
-    when: (s, p) => { const e = s.engines[p.side]; const o = s.engines[p.side === 'L' ? 'R' : 'L']; return e.visitedFeather && e.prop === 'fwd' && o.np > 900 && e.np < 750; },
+    when: (s, p) => { const e = s.engines[p.side]; const o = s.engines[p.side === 'L' ? 'R' : 'L']; return e.visitedFeather && e.prop === 'fwd' && o.np > 900 && e.np < o.np - 50; },
     what: (p) => `The ${name(p.side)} prop was slow to come out of feather.`,
     causes: () => ['Low governor oil pressure to unfeather the prop, or the prop governor itself.'] },
 

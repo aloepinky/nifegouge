@@ -222,16 +222,16 @@ describe('the engine runup', () => {
 
   it('leaves one prop unfeathered, or slow out of feather (Runup 4)', () => {
     let s = withFault(base, 'er-mf-nofeather', { side: 'R' });
-    s = step(er(s, 'er4'), 6);
-    expect(s.engines.L.np).toBeLessThan(850);
+    s = step(er(s, 'er4'), 2.5);
+    expect(s.engines.L.np).toBeLessThan(s.engines.R.np - 60);
     expect(s.engines.R.np).toBeGreaterThan(900);
     expect(s.faults[0].seen).toBe(true);
     let w = withFault(base, 'er-mf-slow', { side: 'L' });
-    w = step(er(w, 'er4'), 9);
+    w = step(er(w, 'er4'), 2.5);
     expect(w.faults[0].seen).toBe(false); // both still feathered
-    w = step(w, 4);
+    w = step(w, 2);
     expect(w.engines.R.np).toBeGreaterThan(900);
-    expect(w.engines.L.np).toBeLessThan(750);
+    expect(w.engines.L.np).toBeLessThan(w.engines.R.np - 50);
     expect(w.faults[0].seen).toBe(true);
   });
 
