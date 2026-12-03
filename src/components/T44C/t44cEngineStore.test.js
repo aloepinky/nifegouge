@@ -17,6 +17,27 @@ it('takes a second press of the condition lever during a start as an abort', () 
   engine.dispose();
 });
 
+it('takes the starter pressed again with no rotation as an abort', () => {
+  const engine = createT44CEngine();
+  engine.setScenario('noRotation');
+  engine.open('start-right');
+  engine.skip(['sr1'], 'sr2');
+  expect(engine.abortByLever(['Starter', 'Right Starter'])).toEqual({ note: expect.stringMatching(/aborted/) });
+  // The starter is off now: a further press is not an abort again.
+  expect(engine.abortByLever(['Starter'])).toBeNull();
+  engine.setScenario('normal');
+  engine.dispose();
+});
+
+it('does not take the starter as an abort while the engine turns', () => {
+  const engine = createT44CEngine();
+  engine.setScenario('normal');
+  engine.open('start-right');
+  engine.skip(['sr1'], 'sr2');
+  expect(engine.abortByLever(['Starter'])).toBeNull();
+  engine.dispose();
+});
+
 it('never says which start Random drew', () => {
   const engine = createT44CEngine();
   engine.open('start-right');

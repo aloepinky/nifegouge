@@ -776,6 +776,10 @@ function Drill({
     if (!engine || isGameActive || !engine.abortByLever) return false;
     const hit = engine.abortByLever(wordings);
     if (!hit) return false;
+    if (hit.note) {
+      setEngineNote(hit.note);
+      return true;
+    }
     const target = eps.find((e) => e.id === hit.epId) || detours.find((d) => d.id === hit.epId);
     const row = target && target.rows.find((r) => r.id === hit.stepId);
     if (!row) {

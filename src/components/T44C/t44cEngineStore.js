@@ -326,14 +326,26 @@ export function createT44CEngine() {
     // starter still engaged: the student is aborting it. The fuel is cut on that engine, and the
     // answer says which procedure and step that click was, for the drill to open: the Abnormal
     // Start EP, whose first step is Condition Lever - FUEL CUTOFF. Null when it is not that.
+    // With no rotation the starter clicked again is an abort too: it goes off and the start is
+    // over, with no procedure to open (the answer carries only a `note`).
     abortByLever(wordings) {
       if (!state || (procedure !== 'start-right' && procedure !== 'start-left')) return null;
-      if (!wordings.some((w) => /condition lever/i.test(w))) return null;
+      const lever = wordings.some((w) => /condition lever/i.test(w));
+      const starter = !lever && wordings.some((w) => /starter/i.test(w));
+      if (!lever && !starter) return null;
       const e = state.engines[state.starting];
       if (e.starter === 'off') return null;
       // No rotation (N1 still at nothing seconds after the starter): the fuel is already off, so
       // the condition lever clicked confirms it at FUEL CUTOFF and opens the Abnormal Start.
       const still = e.cond === 'cutoff' && e.starterT > 3 && e.n1 < 5;
+      if (starter) {
+        if (!still) return null;
+        state = input(state, { side: 'starting', starter: 'off' });
+        state = { ...state, engines: { ...state.engines, [state.starting]: { ...state.engines[state.starting], aborted: true } } };
+        publish();
+        run();
+        return { note: 'Starter OFF: no rotation, the start is aborted.' };
+      }
       if (e.cond === 'cutoff' && !still) return null;
       if (!still) state = input(state, { side: 'starting', cond: 'cutoff' });
       else state = { ...state, engines: { ...state.engines, [state.starting]: { ...e, aborted: true } } };
