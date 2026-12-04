@@ -6,7 +6,7 @@ import { T44C_HOLLYWOOD, T44C_MEMORY_NORMALS } from './T44C/t44cNormals';
 import { T44C_CASES } from './T44C/t44cCases';
 import { SCENARIOS } from './T44C/t44cEngine';
 import { createT44CEngine, RANDOM } from './T44C/t44cEngineStore';
-import { EP_CHOICES, FAILURES, PHASES, SIDES as FAILED_SIDES, scenarioById, T44C_RECOGNITION } from './T44C/t44cRecognition';
+import { EP_CHOICES, FAILURES, PHASES, SCENARIOS as REC_SCENARIOS, SIDES as FAILED_SIDES, scenarioById, T44C_RECOGNITION } from './T44C/t44cRecognition';
 import { createRecognitionStore } from './T44C/t44cRecognitionStore';
 import { T44C_POSTER, T44C_ALIASES, t44cRegion } from './T44C/t44cPoster';
 import ActionButtons from './epsLimits/ActionButtons';
@@ -155,8 +155,8 @@ function StartControls({ engine, reset, epId, engineNote, discrepancy }) {
 }
 
 // EP recognition (T44C/t44cRecognition.js): over the locked card, what failed, which side and
-// which EP, checked together. The first Check is the graded one; a wrong pick stays red until
-// changed. Right, or All Answers, opens the card and shows NATOPS's systems sentence for it.
+// which EP, checked together. A wrong pick stays red until
+// changed. Right, Reveal or All Answers opens the card and shows NATOPS's systems sentence for it.
 const FAILURE_LIST = Object.entries(FAILURES).map(([id, f]) => ({ id, label: f.label }));
 
 // Reveal and Play (the user, 2026-12-04: seeing what an EP looks like matters more than
@@ -174,10 +174,23 @@ function PlayControls({ playing, play, pause, resume }) {
   );
 }
 
-function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, resume }) {
+// The flight stage the student wants (the user, 2026-12-04: "the flight stage needs to be
+// controllable"), kept in this browser: 'any', or a stage of t44cRecognition.js PHASES.
+const STAGE_KEY = 't44cRecognitionStage';
+const readStage = () => {
+  try {
+    const v = window.localStorage.getItem(STAGE_KEY);
+    return v && (v === 'any' || PHASES[v]) ? v : 'any';
+  } catch {
+    return 'any';
+  }
+};
+const pickFrom = (list) => list[Math.floor(Math.random() * list.length)];
+
+function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, resume, openEp, reset }) {
   const [pick, setPick] = useState({ failed: '', side: '', ep: '' });
   const [marks, setMarks] = useState({});
-  const [first, setFirst] = useState(null);
+  const [stage, setStage] = useState(readStage);
   const scn = scenarioById(epId);
   if (!scn) return null;
   const truth = () => {
@@ -193,9 +206,7 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
       ep: pick.ep === t.ep ? 'correct' : 'incorrect',
     };
     setMarks(m);
-    const right = Object.values(m).every((x) => x === 'correct');
-    if (first === null) setFirst(right);
-    if (right) unlock();
+    if (Object.values(m).every((x) => x === 'correct')) unlock();
   };
   const cls = (k) => `t44c-rec-pick${marks[k] ? ` ${marks[k]}-answer` : ''}`;
   const fillAnswer = () => {
@@ -206,16 +217,44 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
   const reveal = () => { fillAnswer(); unlock(); };
   const playIt = () => { fillAnswer(); play(); };
   const controls = <PlayControls playing={playing} play={playIt} pause={pause} resume={resume} />;
+  // A new failure at the chosen stage, never the one showing; where the stage has only this one
+  // (the takeoff roll), it starts over, the side drawn afresh.
+  const inStage = (st) => REC_SCENARIOS.filter((x) => st === 'any' || x.phase === st);
+  const random = (st = stage) => {
+    const others = inStage(st).filter((x) => x.id !== epId);
+    if (others.length) openEp(pickFrom(others).id);
+    else reset();
+  };
+  // A new stage: this failure at it if it has one, else another failure there.
+  const chooseStage = (st) => {
+    setStage(st);
+    try { window.localStorage.setItem(STAGE_KEY, st); } catch { /* private window */ }
+    if (st === 'any' || st === scn.phase) return;
+    const same = REC_SCENARIOS.find((x) => x.failure === scn.failure && x.phase === st);
+    if (same) openEp(same.id);
+    else random(st);
+  };
+  const top = (
+    <div className="t44c-rec-row">
+      <label className="t44c-rec-stage">
+        Stage
+        <select className="t44c-rec-pick" value={stage} onChange={(e) => chooseStage(e.target.value)}>
+          <option value="any">Any stage</option>
+          {Object.entries(PHASES).map(([id, ph]) => <option key={id} value={id}>{ph.label}</option>)}
+        </select>
+      </label>
+      <button type="button" className="t44c-rec-random" onClick={() => random()}
+        title="Start again with a different failure">Random EP</button>
+    </div>
+  );
   if (!locked) {
     const t = truth();
     const failure = FAILURES[t.failed.includes(pick.failed) ? pick.failed : t.failed[0]];
     const sideLabel = (FAILED_SIDES.find((x) => x.id === t.side) || {}).label;
     return (
       <div className="t44c-rec">
-        <p className="t44c-rec-said">
-          {failure && `${sideLabel}: ${failure.label.toLowerCase()}.`}
-          {first !== null && <span className={first ? 't44c-rec-first--right' : 't44c-rec-first--wrong'}>{first ? ' Right first time.' : ' Not right first time.'}</span>}
-        </p>
+        {top}
+        <p className="t44c-rec-said">{failure && `${PHASES[scn.phase].label}. ${sideLabel}: ${failure.label.toLowerCase()}.`}</p>
         {failure && <p className="t44c-rec-why">{failure.why} <span className="t44c-rec-ref">{failure.ref}</span></p>}
         <div className="t44c-rec-row">{controls}</div>
       </div>
@@ -223,7 +262,9 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
   }
   return (
     <div className="t44c-rec">
-      <p className="t44c-rec-phase">{PHASES[scn.phase].label}</p>
+      {top}
+      {/* The stage, said only where the selector does not already say it. */}
+      <p className="t44c-rec-phase">{stage === 'any' ? PHASES[scn.phase].label : ''}</p>
       <div className="t44c-rec-row">
         <select aria-label="What failed" className={cls('failed')} value={pick.failed} onChange={(e) => set('failed', e.target.value)}>
           <option value="">What failed?</option>

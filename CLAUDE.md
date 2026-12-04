@@ -861,7 +861,11 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   Transfer Pump and Prop Linkage Failure (NATOPS Ch. 15). Failure names, `why` and steps are
   NATOPS's words. Baseline is the user's (near max continuous at 1900: 1500 ft-lbs, ITT 780,
   N1 100.8, FF 390, oil 55 °C / 99 psi, 1000 lb a side); `FLAMEOUT`'s windmilling figures are
-  placeholders awaiting the user's sim numbers. Not in Game Mode. **Reveal** fills the answer;
+  placeholders awaiting the user's sim numbers. Not in Game Mode. Cards are failure × stage
+  (`FAILURE_SCENARIOS[].stages`, `rec-<failure>-<stage>`, only where NATOPS gives that stage's
+  EP); the **Stage** selector (remembered, `t44cRecognitionStage`) and **Random EP** (a fresh
+  card, never the one showing) sit over the picks. Every failure starts normal and eases in after
+  `ONSET`, on opening as on Play (the user). **Reveal** fills the answer;
   **Play** (the user: seeing an EP matters more than clicking it) runs normal flight for `ONSET`,
   the failure, then each step (EPDrill `playEp`: Hint's ring, then Skip's fill, `PLAY` timings),
   with Pause/Resume/Restart. Steps move the gauges by `EFFECTS` (matched on step text; plural

@@ -35,13 +35,13 @@ describe('EP recognition data', () => {
   test('a card keeps only its own branch, numbered as printed', () => {
     const card = (id) => T44C_RECOGNITION.find((c) => c.id === id);
     const texts = (id) => card(id).rows.filter((r) => r.id).map((r) => `${r.num} ${r.text}`);
-    expect(texts('rec-chip-secondary')).toEqual(['1 Check for secondary indications.',
+    expect(texts('rec-chip-secondary-cruise')).toEqual(['1 Check for secondary indications.',
       '2 Emergency Shutdown Checklist - Execute', '3 Land as soon as possible.']);
-    expect(texts('rec-chip')[1]).toMatch(/^4 Engine may be used/);
-    expect(texts('rec-flameout')).toHaveLength(3);
-    expect(texts('rec-fire')).toHaveLength(6);
+    expect(texts('rec-chip-cruise')[1]).toMatch(/^4 Engine may be used/);
+    expect(texts('rec-flameout-cruise')).toHaveLength(3);
+    expect(texts('rec-fire-cruise')).toHaveLength(6);
     // Step ids are the card's own, so two cards on one EP keep their answers apart.
-    expect(card('rec-gov-overspeed').rows[0].id).not.toEqual(card('rec-gov-feather').rows[0].id);
+    expect(card('rec-gov-overspeed-cruise').rows[0].id).not.toEqual(card('rec-gov-feather-climb').rows[0].id);
   });
 });
 
@@ -51,7 +51,9 @@ describe('EP recognition store', () => {
 
   test('the failed side is drawn as the card opens and is the answer', () => {
     const store = createRecognitionStore(() => 0.9);
-    store.open('rec-fire');
+    store.open('rec-fire-cruise');
+    expect(snap(store).lights).toEqual([]);
+    jest.advanceTimersByTime(ONSET * 1000);
     expect(store.answer()).toEqual({ side: 'R', failed: ['fire'] });
     expect(snap(store).lights).toEqual(['RH FIRE', 'RH FIRE EXT']);
     store.dispose();
@@ -59,8 +61,8 @@ describe('EP recognition store', () => {
 
   test('a flamed-out engine falls; the other holds', () => {
     const store = createRecognitionStore(() => 0.1);
-    store.open('rec-flameout');
-    jest.advanceTimersByTime(20000);
+    store.open('rec-flameout-cruise');
+    jest.advanceTimersByTime(30000);
     const { L, R } = snap(store).readouts;
     expect(Number(L.trq)).toBeLessThan(50);
     expect(Number(L.ff)).toBe(0);
@@ -70,7 +72,8 @@ describe('EP recognition store', () => {
 
   test('the crossfeed check shows the failed boost pump for a moment', () => {
     const store = createRecognitionStore(() => 0.1);
-    store.open('rec-boost');
+    store.open('rec-boost-cruise');
+    jest.advanceTimersByTime(ONSET * 1000);
     expect(snap(store).lights).toEqual(['FUEL CROSSFEED']);
     expect(store.inspect(['Prop Lever'])).toBe(false);
     expect(store.inspect(['Crossfeed'])).toBe(true);
@@ -82,8 +85,8 @@ describe('EP recognition store', () => {
 
   test('a fuel leak takes its gauge down', () => {
     const store = createRecognitionStore(() => 0.1);
-    store.open('rec-leak');
-    jest.advanceTimersByTime(10000);
+    store.open('rec-leak-cruise');
+    jest.advanceTimersByTime(15000);
     expect(Number(snap(store).readouts.L.qty)).toBeLessThan(960);
     expect(Number(snap(store).readouts.R.qty)).toBe(1000);
     store.dispose();
@@ -93,7 +96,7 @@ describe('EP recognition store', () => {
 
   test('play holds normal flight until the onset, then the failure', () => {
     const store = createRecognitionStore(() => 0.1);
-    store.open('rec-flameout');
+    store.open('rec-flameout-cruise');
     store.play();
     jest.advanceTimersByTime((ONSET - 1) * 1000);
     expect(Number(snap(store).readouts.L.trq)).toBeGreaterThan(1400);
@@ -104,8 +107,8 @@ describe('EP recognition store', () => {
 
   test('the shutdown steps move the failed engine: feather, then fuel cutoff', () => {
     const store = createRecognitionStore(() => 0.1);
-    store.open('rec-gov-overspeed');
-    const [, idle, feather] = ids('rec-gov-overspeed');
+    store.open('rec-gov-overspeed-cruise');
+    const [, idle, feather] = ids('rec-gov-overspeed-cruise');
     store.skip([idle]);
     store.skip([feather]);
     jest.advanceTimersByTime(20000);
@@ -118,9 +121,9 @@ describe('EP recognition store', () => {
 
   test('fuel cutoff stops a feathered prop and lights GEN OUT; nothing rises', () => {
     const store = createRecognitionStore(() => 0.1);
-    store.open('rec-flameout');
+    store.open('rec-flameout-cruise');
     jest.advanceTimersByTime(20000);
-    const [idle, feather, cutoff] = ids('rec-flameout');
+    const [idle, feather, cutoff] = ids('rec-flameout-cruise');
     store.skip([idle]);
     jest.advanceTimersByTime(5000);
     // Power to idle does not raise a flamed-out engine.
@@ -136,9 +139,9 @@ describe('EP recognition store', () => {
 
   test('a windmilling airstart relights both engines and Power brings them back', () => {
     const store = createRecognitionStore();
-    store.open('rec-dual-flameout');
+    store.open('rec-dual-flameout-cruise');
     jest.advanceTimersByTime(20000);
-    const steps = ids('rec-dual-flameout');
+    const steps = ids('rec-dual-flameout-cruise');
     steps.slice(0, 6).forEach((id) => store.skip([id]));
     jest.advanceTimersByTime(20000);
     expect(Number(snap(store).readouts.R.n1)).toBeGreaterThan(50);
@@ -151,11 +154,32 @@ describe('EP recognition store', () => {
   test('the gang bar puts out every engine gauge and light', () => {
     const store = createRecognitionStore(() => 0.1);
     store.open('rec-fire-deck');
+    jest.advanceTimersByTime(ONSET * 1000);
     expect(snap(store).lights.length).toBeGreaterThan(0);
     store.skip(ids('rec-fire-deck'));
     expect(snap(store).readouts.L).toEqual({});
     expect(snap(store).lights).toEqual([]);
     store.dispose();
+  });
+
+  test('a prop overspeed starts normal and then runs up to 2288', () => {
+    const store = createRecognitionStore(() => 0.1);
+    store.open('rec-gov-overspeed-cruise');
+    jest.advanceTimersByTime(1000);
+    expect(snap(store).readouts.L.np).toBe('1900');
+    jest.advanceTimersByTime(ONSET * 1000);
+    const mid = Number(snap(store).readouts.L.np);
+    expect(mid).toBeGreaterThan(1900);
+    expect(mid).toBeLessThan(2288);
+    jest.advanceTimersByTime(15000);
+    expect(snap(store).readouts.L.np).toBe('2288');
+    store.dispose();
+  });
+
+  test('a failure is offered at every stage it lists, one card each', () => {
+    expect(T44C_RECOGNITION.map((c) => c.id)).toContain('rec-flameout-roll');
+    expect(T44C_RECOGNITION.map((c) => c.id)).toContain('rec-flameout-climb');
+    expect(new Set(T44C_RECOGNITION.map((c) => c.id)).size).toBe(T44C_RECOGNITION.length);
   });
 
   test('every effect matches a step on some card', () => {

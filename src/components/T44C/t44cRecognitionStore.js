@@ -1,18 +1,18 @@
 import {
-  effectsFor, FLAMEOUT, fmt, HOVER, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
+  effectsFor, fmt, HOVER, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
 } from './t44cRecognition';
 
 // EP recognition's gauges (t44cRecognition.js) for the poster, with the engine store's face
 // (t44cEngineStore.js) so CockpitPoster draws them as it draws the engine model: `subscribe`,
 // `getSnapshot` → { active, readouts, lights, drives }.
 //
-// Opened, a card shows its failure at once. Played (`play`, the user, 2026-12-04), the gauges
-// read normal for ONSET seconds, the failure comes in, and each step the drill fills (`skip`,
-// `fire`) moves the gauges as EFFECTS says. A click before the EP is named goes to `inspect`:
+// Opened or played, the gauges read normal for ONSET seconds and then ease into the failure (the
+// user, 2026-12-04: a prop failure starts normal and moves to its odd settings). Each step the
+// drill fills (`skip`, `fire`, and Play's steps) moves the gauges as EFFECTS says. A click before the EP is named goes to `inspect`:
 // the boost pump's crossfeed check (NATOPS §15.10.3).
 
 const TICK_MS = 250;
-const DECAY_TAU = 3; // seconds, a flamed-out engine's gauges falling to FLAMEOUT
+const EASE_TAU = 3; // seconds, a failure's gauges easing from normal to the failure's
 const SIDES = ['L', 'R'];
 const SIDE = { L: 'LH', R: 'RH' };
 const TEXT = Object.fromEntries(T44C_RECOGNITION.flatMap((c) => c.rows.filter((r) => r.id).map((r) => [r.id, r.text])));
@@ -36,10 +36,8 @@ export function createRecognitionStore(rand = Math.random) {
     if (g in HOVER) v += HOVER[g] * Math.sin(at * 0.7 + i * 2.1 + g.length);
     const tf = at - onset;
     if (tf < 0 || !failedSides().includes(k)) return v;
-    if (scn.engine && g in scn.engine) {
-      v = scn.decay ? scn.engine[g] + (base[g] - scn.engine[g]) * Math.exp(-tf / DECAY_TAU) : scn.engine[g];
-    }
-    if (scn.engine === FLAMEOUT && g === 'ff') v = 0;
+    const to = scn.engine ? scn.engine(base) : {};
+    if (g in to) v = to[g] + (v - to[g]) * Math.exp(-tf / (scn.tau || EASE_TAU));
     if (scn.fluctuate && scn.fluctuate.gauge === g) {
       const { low, high } = scn.fluctuate;
       v = low + (high - low) * (0.5 + 0.5 * Math.sin(tf * 2.3) * Math.cos(tf * 0.9));
@@ -140,7 +138,7 @@ export function createRecognitionStore(rand = Math.random) {
     subscribe(l) { listeners.add(l); return () => listeners.delete(l); },
     getSnapshot: () => snapshot,
     // The card opened: its scenario's picture, the failed side drawn afresh.
-    open(id) { begin(id, 0); },
+    open(id) { begin(id, ONSET); },
     // Play: the same card again from normal flight, the failure at ONSET, on the same side.
     timing: PLAY,
     play() {

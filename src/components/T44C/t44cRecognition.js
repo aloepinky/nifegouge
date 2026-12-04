@@ -255,78 +255,79 @@ const ESC_FIRE = new Set(['esc4', 'esc5', 'esc6']);
 // Every EP the student may name: the EPs sheet's titles, then the added procedures.
 export const EP_CHOICES = [...T44C_EPS, ...FOLLOW_ON].map((p) => ({ id: p.id, label: p.title }));
 
-// The scenarios. `side`: 'random' draws L or R as the card opens, 'B' is both engines.
-// `engine` overrides the failed side's gauges (`both` every side's); `lights` are lit on the
-// failed side (`{side}` becomes LH or RH, `{s}` L or R); `fluctuate` swings a gauge between two
-// figures; `dropping` takes a gauge down this much a second; `inspect` is what a poster click
-// shows before the EP is named (the boost pump's crossfeed check).
-// `failed` is what failed (any of the list is right), `ep` the EP, `branch` the one branch of
-// the EP kept.
-export const SCENARIOS = [
+// The failures, each at the flight stages where its EP is the one NATOPS gives (`stages`: stage
+// → { ep, branch }). `side`: 'random' draws L or R as the card opens, 'B' is both engines.
+// `engine(base)` gives the failed side's gauges from the stage's normal ones, eased into over
+// `tau` seconds once the failure begins; `lights` are lit on the failed side (`{side}` becomes LH
+// or RH, `{s}` L or R); `fluctuate` swings a gauge between two figures; `dropping` takes a gauge
+// down this much a second; `inspect` is what a poster click shows before the EP is named (the
+// boost pump's crossfeed check). `failed` is what failed (any of the list is right).
+// Torque at the same power: torque × rpm held, as the prop speeds up.
+const samePower = (base, np) => ({ np, trq: Math.round((base.trq * base.np) / np) });
+const FLAMED_OUT = () => FLAMEOUT;
+
+export const FAILURE_SCENARIOS = [
   {
-    id: 'rec-flameout', phase: 'cruise', side: 'random', engine: FLAMEOUT, decay: true,
-    failed: ['flameout', 'edfp'], ep: 'emer-shutdown-checklist', branch: 'nofire',
+    id: 'flameout', side: 'random', engine: FLAMED_OUT, failed: ['flameout', 'edfp'],
+    stages: {
+      cruise: { ep: 'emer-shutdown-checklist', branch: 'nofire' },
+      roll: { ep: 'aborting-takeoff' },
+      climb: { ep: 'eng-fail-after-takeoff' },
+    },
   },
   {
-    id: 'rec-dual-flameout', phase: 'cruise', side: 'B', engine: FLAMEOUT, decay: true,
-    failed: ['flameout', 'edfp'], ep: 'windmilling-airstart',
+    id: 'dual-flameout', side: 'B', engine: FLAMED_OUT, failed: ['flameout', 'edfp'],
+    stages: { cruise: { ep: 'windmilling-airstart' } },
   },
   {
-    id: 'rec-fire', phase: 'cruise', side: 'random', lights: ['{side} FIRE', '{side} FIRE EXT'],
-    failed: ['fire'], ep: 'emer-shutdown-checklist',
-  },
-  {
-    id: 'rec-fire-deck', phase: 'deck', side: 'random', lights: ['{side} FIRE', '{side} FIRE EXT'],
-    failed: ['fire'], ep: 'emer-shutdown-deck',
-  },
-  {
-    id: 'rec-abort', phase: 'roll', side: 'random', engine: FLAMEOUT, decay: true,
-    failed: ['flameout', 'edfp'], ep: 'aborting-takeoff',
-  },
-  {
-    id: 'rec-efat', phase: 'climb', side: 'random', engine: FLAMEOUT, decay: true,
-    failed: ['flameout', 'edfp'], ep: 'eng-fail-after-takeoff',
+    id: 'fire', side: 'random', lights: ['{side} FIRE', '{side} FIRE EXT'], failed: ['fire'],
+    stages: { cruise: { ep: 'emer-shutdown-checklist' }, deck: { ep: 'emer-shutdown-deck' } },
   },
   {
     // Secondary indications: oil pressure fluctuating below the 85 psi floor (NATOPS §15.9).
-    id: 'rec-chip-secondary', phase: 'cruise', side: 'random', lights: ['{s} CHIP DETECT'],
-    fluctuate: { gauge: 'oilP', low: 62, high: 90 },
-    failed: ['chip'], ep: 'chip-detector', branch: 'secondary',
+    id: 'chip-secondary', side: 'random', lights: ['{s} CHIP DETECT'],
+    fluctuate: { gauge: 'oilP', low: 62, high: 90 }, failed: ['chip'],
+    stages: { cruise: { ep: 'chip-detector', branch: 'secondary' }, climb: { ep: 'chip-detector', branch: 'secondary' } },
   },
   {
-    id: 'rec-chip', phase: 'cruise', side: 'random', lights: ['{s} CHIP DETECT'],
-    failed: ['chip'], ep: 'chip-detector', branch: 'none',
+    id: 'chip', side: 'random', lights: ['{s} CHIP DETECT'], failed: ['chip'],
+    stages: { cruise: { ep: 'chip-detector', branch: 'none' }, climb: { ep: 'chip-detector', branch: 'none' } },
   },
   {
-    // 2,288 rpm (NATOPS §15.14.1); torque at the same power, 1500 × 1900 / 2288.
-    id: 'rec-gov-overspeed', phase: 'cruise', side: 'random', engine: { np: 2288, trq: 1246 },
-    failed: ['govOverspeed'], ep: 'primary-governor-failure',
+    // The overspeed governor's 2,288 rpm (NATOPS §15.14.1).
+    id: 'gov-overspeed', side: 'random', engine: (b) => samePower(b, 2288), tau: 1.5, failed: ['govOverspeed'],
+    stages: { cruise: { ep: 'primary-governor-failure' }, climb: { ep: 'primary-governor-failure' } },
   },
   {
     // Climb power when it feathered: torque over 2200, the prop at 1100 (NATOPS §15.14.1).
-    id: 'rec-gov-feather', phase: 'climb', side: 'random', engine: { np: 1100, trq: 2250 },
-    failed: ['govFeather'], ep: 'primary-governor-failure',
+    id: 'gov-feather', side: 'random', engine: () => ({ np: 1100, trq: 2250 }), tau: 2, failed: ['govFeather'],
+    stages: { climb: { ep: 'primary-governor-failure' } },
   },
   {
-    // 2,200 rpm (NATOPS §15.14.2); torque at the same power, 1500 × 1900 / 2200.
-    id: 'rec-linkage', phase: 'cruise', side: 'random', engine: { np: 2200, trq: 1295 },
-    failed: ['linkage'], ep: 'prop-linkage-failure',
+    // To 2,200 rpm (NATOPS §15.14.2); at 2200 already in the climb, so cruise only.
+    id: 'linkage', side: 'random', engine: (b) => samePower(b, 2200), tau: 2, failed: ['linkage'],
+    stages: { cruise: { ep: 'prop-linkage-failure' } },
   },
   {
-    id: 'rec-boost', phase: 'cruise', side: 'random', lights: ['FUEL CROSSFEED'],
-    inspect: { Crossfeed: { lights: ['{s} FUEL PRESSURE'], drop: ['FUEL CROSSFEED'], for: 3 } },
-    failed: ['boost'], ep: 'boost-pump-failure',
+    id: 'boost', side: 'random', lights: ['FUEL CROSSFEED'],
+    inspect: { Crossfeed: { lights: ['{s} FUEL PRESSURE'], drop: ['FUEL CROSSFEED'], for: 3 } }, failed: ['boost'],
+    stages: { cruise: { ep: 'boost-pump-failure' }, climb: { ep: 'boost-pump-failure' } },
   },
   {
-    id: 'rec-transfer', phase: 'cruise', side: 'random', lights: ['{side} NO FUEL TRANSFER'],
-    failed: ['transfer'], ep: 'transfer-pump-failure', branch: 'wing',
+    id: 'transfer', side: 'random', lights: ['{side} NO FUEL TRANSFER'], failed: ['transfer'],
+    stages: { cruise: { ep: 'transfer-pump-failure', branch: 'wing' } },
   },
   {
     // "A rapid drop in fuel quantity" (NATOPS §15.11): 5 lb a second, the site's figure.
-    id: 'rec-leak', phase: 'cruise', side: 'random', dropping: { gauge: 'qty', rate: 5 },
-    failed: ['leak'], ep: 'fuel-leaks',
+    id: 'leak', side: 'random', dropping: { gauge: 'qty', rate: 5 }, failed: ['leak'],
+    stages: { cruise: { ep: 'fuel-leaks' }, climb: { ep: 'fuel-leaks' } },
   },
 ];
+
+// One card per failure and stage, `rec-<failure>-<stage>`, grouped by stage.
+export const SCENARIOS = Object.keys(PHASES).flatMap((phase) => FAILURE_SCENARIOS
+  .filter((f) => f.stages[phase])
+  .map(({ stages, ...f }) => ({ ...f, failure: f.id, id: `rec-${f.id}-${phase}`, phase, ...stages[phase] })));
 
 // A scenario's card: its EP's rows with only its own branch, the steps' ids made the scenario's
 // own (the drill keeps typed answers by id across cards).

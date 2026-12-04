@@ -9530,7 +9530,7 @@ textarea.incorrect-answer {
   gap: 4px;
   font-size: 13px;
   color: var(--ink);
-  min-height: calc(6 * 1.35em + 36px);
+  min-height: calc(6 * 1.35em + 72px);
 }
 
 .t44c-rec p {
@@ -9576,12 +9576,18 @@ select.incorrect-answer {
   border-color: #d32f2f !important;
 }
 
-.t44c-rec-said {
+.t44c-rec-stage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.t44c-rec-random {
   font-weight: 600;
 }
 
-.t44c-rec-first--wrong {
-  color: #d32f2f;
+.t44c-rec-said {
+  font-weight: 600;
 }
 
 .t44c-rec-ref {
