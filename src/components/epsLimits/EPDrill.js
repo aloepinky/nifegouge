@@ -583,6 +583,10 @@ function Drill({
   const discrepancy = () => {
     if (!engine || isGameActive) return;
     const found = engine.discrepancy();
+    if (found && found.note) {
+      setEngineNote(found.note);
+      return;
+    }
     if (found) {
       const list = Array.isArray(found) ? found : [found];
       setEngineNote(list.map((f) => say('Malfunction found:', f)).join(' '));

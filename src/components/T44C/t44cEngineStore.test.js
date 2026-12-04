@@ -49,6 +49,9 @@ it('refuses an abort when only the fuel flow gauge has failed', () => {
   expect(snap.readouts.R.ff).toBe('0');
   expect(Number(snap.readouts.R.itt)).toBeGreaterThan(30);
   expect(engine.abortByLever(['Condition Lever'])).toEqual({ note: expect.stringMatching(/^Wrong/) });
+  // The Malfunction button finds the failed gauge, which stays failed.
+  expect(engine.discrepancy()).toEqual({ note: expect.stringMatching(/^Malfunction found/) });
+  expect(engine.getSnapshot().readouts.R.ff).toBe('0');
   // The fuel stays in: the start carries on to the starter off.
   engine.skip(['sr5'], 'sr6');
   expect(Number(engine.getSnapshot().readouts.R.n1)).toBeGreaterThan(50);

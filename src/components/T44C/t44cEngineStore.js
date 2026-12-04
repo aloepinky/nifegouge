@@ -238,6 +238,14 @@ export function createT44CEngine() {
       if (!state) return null;
       state = faultSeen(state);
       const seen = faults().filter((f) => f.seen);
+      // The start with the fuel flow gauge failed at 0 (`ffGauge`): with fuel in, the gauge is
+      // the malfunction. It is not put right, and the start goes on (the user, 2026-12-04).
+      const e = state.starting && state.engines[state.starting];
+      if (!seen.length && e && e.scenario === 'ffGauge' && e.cond !== 'cutoff' && e.starter !== 'off') {
+        return { note: e.lit
+          ? 'Malfunction found: the fuel flow gauge reads 0 with ITT showing a light-off and N1 rising. The gauge has failed. Continue the start.'
+          : 'Allow 10 seconds for light-off. Fuel flow reading 0 alone does not say what has failed.' };
+      }
       if (!seen.length) return null;
       const due = seen.filter((f) => !openStep || !later(faultById(f.id).step, openStep));
       const found = due.length ? due : seen;
