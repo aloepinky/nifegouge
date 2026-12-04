@@ -1,5 +1,5 @@
 import {
-  effectsFor, fmt, HOVER, SECURED, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
+  effectsFor, fmt, HOVER, RED_LIGHT, SECURED, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
 } from './t44cRecognition';
 
 // EP recognition's gauges (t44cRecognition.js) for the poster, with the engine store's face
@@ -26,6 +26,9 @@ export function createRecognitionStore(rand = Math.random) {
   let shown = null; // { lights, drop, until }
   let done = []; // { at, effect, sides } in order
   let snapshot = { active: false };
+  // FAULT WARNING: flashing from a red light coming on until its face is pressed (`press`).
+  let faultWarn = false;
+  let redBefore = new Set();
   const listeners = new Set();
   const failedSides = () => (side === 'B' ? SIDES : [side]);
   // Single-engine cruise: the secured engine, the failed side's or the other one.
@@ -100,6 +103,7 @@ export function createRecognitionStore(rand = Math.random) {
   const lit = () => {
     if (dark()) return [];
     let out = failing() ? lightsFor(scn.lights, side) : [];
+    if (scn.brief && failing() && t < onset + scn.brief.for) out.push(...lightsFor(scn.brief.lights, side));
     if (securedSide()) out.push(`${SIDE[securedSide()]} GEN OUT`);
     if (shown && t < shown.until) out = [...out.filter((w) => !shown.drop.includes(w)), ...shown.lights];
     done.forEach((d) => (d.effect.lights || []).forEach((l) => {
@@ -110,10 +114,22 @@ export function createRecognitionStore(rand = Math.random) {
     return [...new Set(out)];
   };
 
+  // A red light that was not lit a moment ago starts FAULT WARNING flashing.
+  const faultCheck = (lights) => {
+    const red = lights.filter((w) => RED_LIGHT.test(w));
+    if (red.some((w) => !redBefore.has(w))) faultWarn = true;
+    redBefore = new Set(red);
+    if (dark()) faultWarn = false;
+  };
+
   const publish = () => {
+    let lights = scn ? lit() : [];
+    if (scn) faultCheck(lights);
+    if (faultWarn) lights = [...lights, 'FAULT WARNING'];
     snapshot = scn
       ? {
-        active: true, recognition: scn.id, side, readouts: gauges(), lights: lit(), blinking: [], drives: lit(),
+        active: true, recognition: scn.id, side, readouts: gauges(), lights,
+        blinking: faultWarn ? ['FAULT WARNING'] : [], drives: lights,
         // Displays a failure has put out (CockpitPoster draws them dark).
         screens: failing() && !dark() ? lightsFor(scn.screens, side) : [],
       }
@@ -148,6 +164,9 @@ export function createRecognitionStore(rand = Math.random) {
     onset = at;
     shown = null;
     done = [];
+    // What is lit as the card opens (a secured engine's GEN OUT) was reset before it.
+    faultWarn = false;
+    redBefore = new Set(scn ? lit().filter((w) => RED_LIGHT.test(w)) : []);
     if (scn) start(); else stop();
     publish();
   };
@@ -177,6 +196,13 @@ export function createRecognitionStore(rand = Math.random) {
       if (!key) return false;
       const what = scn.inspect[key];
       shown = { lights: lightsFor(what.lights, side), drop: lightsFor(what.drop, side), until: t + what.for };
+      publish();
+      return true;
+    },
+    // A poster click the store takes for itself: FAULT WARNING pressed while it flashes.
+    press(wordings) {
+      if (!faultWarn || !wordings.includes('FAULT WARNING')) return false;
+      faultWarn = false;
       publish();
       return true;
     },

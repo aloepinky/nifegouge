@@ -58,6 +58,9 @@ export function usePoster({ poster, aliases, fill, hint, shown, next, nextAlt, e
     if (engine && wordingsOf(spot).some((w) => /elapsed time clock/i.test(w))) engine.toggleClock();
     // So does a control with an `engineInput`, such as a PRESS FOR VOLTS button.
     if (engine && spot.engineInput && engine.poke) engine.poke(spot.engineInput);
+    // A click the engine takes for itself and no step (EP recognition's flashing FAULT WARNING
+    // pressed to reset).
+    if (engine && engine.press && engine.press(wordingsOf(spot))) return;
     // A `free` control (the T-44C's annunciator DIM knob) is worked whenever the student likes:
     // it fills a step only when the open step names it, and is never marked wrong.
     if (spot.free && canon(next, alias) !== canon(action, alias)) return;

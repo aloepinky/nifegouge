@@ -55,7 +55,7 @@ describe('EP recognition store', () => {
     expect(snap(store).lights).toEqual([]);
     jest.advanceTimersByTime(ONSET * 1000);
     expect(store.answer()).toEqual({ side: 'R', failed: ['fire'] });
-    expect(snap(store).lights).toEqual(['RH FIRE', 'RH FIRE EXT']);
+    expect(snap(store).lights).toEqual(['RH FIRE', 'RH FIRE EXT', 'FAULT WARNING']);
     store.dispose();
   });
 
@@ -74,12 +74,17 @@ describe('EP recognition store', () => {
     const store = createRecognitionStore(() => 0.1);
     store.open('rec-boost-cruise');
     jest.advanceTimersByTime(ONSET * 1000);
+    jest.advanceTimersByTime(2000);
+    expect(snap(store).lights).toEqual(['FUEL CROSSFEED', 'FAULT WARNING']);
+    expect(store.press(['FAULT WARNING'])).toBe(true);
     expect(snap(store).lights).toEqual(['FUEL CROSSFEED']);
     expect(store.inspect(['Prop Lever'])).toBe(false);
     expect(store.inspect(['Crossfeed'])).toBe(true);
-    expect(snap(store).lights).toEqual(['L FUEL PRESSURE']);
+    // The red FUEL PRESSURE light coming on again flashes FAULT WARNING again.
+    expect(snap(store).lights).toEqual(['L FUEL PRESSURE', 'FAULT WARNING']);
+    expect(snap(store).blinking).toEqual(['FAULT WARNING']);
     jest.advanceTimersByTime(4000);
-    expect(snap(store).lights).toEqual(['FUEL CROSSFEED']);
+    expect(snap(store).lights).toEqual(['FUEL CROSSFEED', 'FAULT WARNING']);
     store.dispose();
   });
 
@@ -134,6 +139,7 @@ describe('EP recognition store', () => {
     expect(snap(store).readouts.L.ff).toBe('0');
     expect(Number(snap(store).readouts.L.np)).toBeLessThan(5);
     expect(snap(store).lights).toContain('LH GEN OUT');
+    expect(snap(store).blinking).toEqual(['FAULT WARNING']);
     store.dispose();
   });
 
@@ -193,6 +199,7 @@ describe('EP recognition store', () => {
     // L failed limiter, opposite side: the right engine is the secured one.
     expect(snap(store).readouts.R.trq).toBe('0');
     expect(snap(store).readouts.R.ff).toBe('0');
+    // Lit as the stage opens, so reset already: no FAULT WARNING.
     expect(snap(store).lights).toEqual(['RH GEN OUT']);
     expect(Number(snap(store).readouts.B.amps)).toBe(0);
     jest.advanceTimersByTime((ONSET + 15) * 1000);
@@ -209,6 +216,7 @@ describe('EP recognition store', () => {
     expect(snap(store).readouts.R.qty).toBe('0');
     expect(snap(store).screens).toEqual(['RH PFD']);
     expect(snap(store).lights).toEqual(['RH GEN OUT']);
+    expect(store.press(['FAULT WARNING'])).toBe(false); // not flashing: an ordinary click
     expect(store.answer()).toEqual({ side: 'R', failed: ['limiter'] });
     store.dispose();
   });

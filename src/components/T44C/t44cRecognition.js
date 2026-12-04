@@ -42,6 +42,11 @@ export const PHASES = {
   climb: { label: 'After takeoff, landing gear down', engine: TAKEOFF },
 };
 
+// The red annunciators (NATOPS Figure 12.2-1, the (R) lights). Any of them coming on starts
+// FAULT WARNING flashing, and pressing its face resets it (NATOPS §2.2.1, §2.4.3, §2.5, §2.9.5, Figure
+// 12.2-1: "Light must be reset (press face) to extinguish"); one coming on again flashes it again.
+export const RED_LIGHT = /(WHEELS UP|GEN OUT|FUEL PRESSURE|NO FUEL TRANSFER|CABIN DOOR OPEN|BAGGAGE DOOR OPEN| FIRE$|CHIP DETECT|STALL WARNING)/;
+
 // A flamed-out engine's gauges fall to these (NATOPS §15.1: "a drop in ITT, torque, and turbine
 // rpm"). No publication gives the windmilling figures; these are placeholders until the user's
 // sim numbers: oil pressure is the engine model's at that N1 (t44cEngine.js OIL).
@@ -338,7 +343,10 @@ export const FAILURE_SCENARIOS = [
     stages: { cruise: { ep: 'prop-linkage-failure' } },
   },
   {
-    id: 'boost', side: 'random', lights: ['FUEL CROSSFEED'],
+    // "A momentary illumination of the LH or RH FUEL PRESSURE light, a flashing FAULT WARNING
+    // light, and steady illumination of the FUEL CROSSFEED light" (NATOPS §2.9.5). ESTIMATE: the
+    // moment is 1.5 s.
+    id: 'boost', side: 'random', lights: ['FUEL CROSSFEED'], brief: { lights: ['{s} FUEL PRESSURE'], for: 1.5 },
     inspect: { Crossfeed: { lights: ['{s} FUEL PRESSURE'], drop: ['FUEL CROSSFEED'], for: 3 } }, failed: ['boost'],
     stages: { cruise: { ep: 'boost-pump-failure' }, climb: { ep: 'boost-pump-failure' } },
   },
