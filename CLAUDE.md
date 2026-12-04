@@ -871,7 +871,7 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   opposite: battery discharging), EP Generator Failure from step 4. A red annunciator coming on
   (`RED_LIGHT`, NATOPS Figure 12.2-1) flashes FAULT WARNING; pressing it resets it (the store's
   `press`, which CockpitPoster asks before a click goes to a step), and a red light coming on
-  again flashes it again. Lights lit as a card opens count as reset. A generator is off line (GEN OUT,
+  again flashes it again, one lit as a card opens included. A generator is off line (GEN OUT,
   load 0) with its N1 below `GEN_OFF_N1` (40, the user's). No Previous/Next or order button on
   Recognition (EPDrill `recognize`). On deck reads the Engine Runup's opening low idle, steady. Every failure starts normal and eases in after
   `ONSET`, on opening as on Play (the user). **Reveal** fills the answer;

@@ -199,7 +199,9 @@ describe('EP recognition store', () => {
     // L failed limiter, opposite side: the right engine is the secured one.
     expect(snap(store).readouts.R.trq).toBe('0');
     expect(snap(store).readouts.R.ff).toBe('0');
-    // Lit as the stage opens, so reset already: no FAULT WARNING.
+    // Lit as the stage opens, FAULT WARNING flashing until it is pressed.
+    expect(snap(store).lights).toEqual(['RH GEN OUT', 'FAULT WARNING']);
+    expect(store.press(['FAULT WARNING'])).toBe(true);
     expect(snap(store).lights).toEqual(['RH GEN OUT']);
     expect(Number(snap(store).readouts.B.amps)).toBe(0);
     jest.advanceTimersByTime((ONSET + 15) * 1000);
@@ -215,7 +217,8 @@ describe('EP recognition store', () => {
     jest.advanceTimersByTime((ONSET + 5) * 1000);
     expect(snap(store).readouts.R.qty).toBe('0');
     expect(snap(store).screens).toEqual(['RH PFD']);
-    expect(snap(store).lights).toEqual(['RH GEN OUT']);
+    expect(snap(store).lights).toEqual(['RH GEN OUT', 'FAULT WARNING']);
+    expect(store.press(['FAULT WARNING'])).toBe(true);
     expect(store.press(['FAULT WARNING'])).toBe(false); // not flashing: an ordinary click
     expect(store.answer()).toEqual({ side: 'R', failed: ['limiter'] });
     store.dispose();

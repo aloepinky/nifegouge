@@ -170,9 +170,10 @@ export function createRecognitionStore(rand = Math.random) {
     onset = at;
     shown = null;
     done = [];
-    // What is lit as the card opens (a secured engine's GEN OUT) was reset before it.
+    // A red light lit as the card opens (a secured engine's GEN OUT) flashes FAULT WARNING too
+    // (the user, 2026-12-04).
     faultWarn = false;
-    redBefore = new Set(scn ? lit().filter((w) => RED_LIGHT.test(w)) : []);
+    redBefore = new Set();
     if (scn) start(); else stop();
     publish();
   };
