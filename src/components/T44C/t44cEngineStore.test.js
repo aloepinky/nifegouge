@@ -52,7 +52,10 @@ it('refuses an abort when only the fuel flow gauge has failed', () => {
   // The fuel stays in: the start carries on to the starter off.
   engine.skip(['sr5'], 'sr6');
   expect(Number(engine.getSnapshot().readouts.R.n1)).toBeGreaterThan(50);
+  // Only during its own start: on to the left start, the right gauge reads again.
   engine.setScenario('normal');
+  engine.open('start-left');
+  expect(Number(engine.getSnapshot().readouts.R.ff)).toBeGreaterThan(0);
   engine.dispose();
 });
 

@@ -1006,7 +1006,8 @@ export function readouts(state) {
       trq: pos(e.trq),
       np: pos(e.np),
       n1: Math.max(0, e.n1).toFixed(1),
-      ff: e.scenario === 'ffGauge' ? '0' : pos(e.ff),
+      // The failed gauge reads 0 only through that engine's own start (the user, 2026-12-04).
+      ff: e.scenario === 'ffGauge' && state.starting === side ? '0' : pos(e.ff),
       oilT: whole(e.oilT),
       oilP: pos(e.oilP),
       gen: state.t < ((state.voltsUntil || {})[side] ?? -1) ? VOLTS.reads : loads[side].toFixed(2),
