@@ -66,7 +66,9 @@ export const FLAMEOUT = { trq: 0, np: 1200, itt: 250, n1: 12, ff: 0, oilP: 13, g
 // normal for ONSET seconds, then the failure begins; the first step comes `lead` ms after Play,
 // its control ringed for `ring` ms before it is filled, a step every `gap` ms.
 export const ONSET = 3;
-export const PLAY = { lead: 8000, ring: 1200, gap: 2600 };
+// Twice the first pace (the user, 2026-12-04); the lead keeps the ONSET's normal gauges and
+// halves only the failure's time before the first step.
+export const PLAY = { lead: 5500, ring: 600, gap: 1300 };
 
 // What a step does to the gauges while Play runs, matched on the step's text. A step naming
 // plural levers moves both engines, any other the failed one(s). `down` only ever lowers a
