@@ -176,8 +176,8 @@ function PlayControls({ playing, play, pause, resume }) {
 
 const pickFrom = (list) => list[Math.floor(Math.random() * list.length)];
 
-// The picks, laid out as the user drew them (2026-12-04): Random EP on its own; Stage, Failure?
-// and Side?; EP?; then Check, Reveal and Play. Stage shows the card's stage (Random EP fills it);
+// The picks, laid out as the user drew them (2026-12-04): Random EP on its own; Stage and
+// Failure?; EP? and Side?; then Check, Reveal and Play. Stage shows the card's stage (Random EP fills it);
 // choosing one opens this failure at it, else another failure there.
 function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, resume, openEp }) {
   const [pick, setPick] = useState({ failed: '', side: '', ep: '' });
@@ -249,15 +249,15 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
           <option value="">Failure?</option>
           {FAILURE_LIST.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
         </select>
-        <select aria-label="Side" className={cls('side')} value={pick.side} onChange={(e) => set('side', e.target.value)}>
-          <option value="">Side?</option>
-          {FAILED_SIDES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
-        </select>
       </div>
-      <div className="t44c-rec-row">
+      <div className="t44c-rec-row t44c-rec-row--picks">
         <select aria-label="EP" className={cls('ep')} value={pick.ep} onChange={(e) => set('ep', e.target.value)}>
           <option value="">EP?</option>
           {EP_CHOICES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+        </select>
+        <select aria-label="Side" className={cls('side')} value={pick.side} onChange={(e) => set('side', e.target.value)}>
+          <option value="">Side?</option>
+          {FAILED_SIDES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
         </select>
       </div>
       <div className="t44c-rec-row">

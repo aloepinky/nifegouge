@@ -864,7 +864,7 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   placeholders awaiting the user's sim numbers. Not in Game Mode. Cards are failure × stage
   (`FAILURE_SCENARIOS[].stages`, `rec-<failure>-<stage>`, only where NATOPS gives that stage's
   EP). Layout (the user): Random EP alone (any stage, a card never the one showing); Stage,
-  Failure?, Side?; EP?; Check, Reveal, Play. Stage shows the card's own stage. Steps that are not
+  Failure?; EP?, Side?; Check, Reveal, Play. Stage shows the card's own stage. Steps that are not
   memory items are `shown` (printed, EPDrill; a click or Skip still marks them). **Single-engine
   cruise** (`se`): one engine secured (`SECURED`, GEN OUT lit) for the current limiter cases of
   NATOPS §15.13.1 b and c (same side: that PFD dark, a region's `screens`, and fuel quantity 0;
