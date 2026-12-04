@@ -220,7 +220,7 @@ describe('EP recognition store', () => {
     expect(snap(store).lights).toEqual(['RH GEN OUT', 'FAULT WARNING']);
     expect(store.press(['FAULT WARNING'])).toBe(true);
     expect(store.press(['FAULT WARNING'])).toBe(false); // not flashing: an ordinary click
-    expect(store.answer()).toEqual({ side: 'R', failed: ['limiter'] });
+    expect(store.answer()).toEqual({ side: 'R', failed: ['limiterSame'] });
     store.dispose();
   });
 

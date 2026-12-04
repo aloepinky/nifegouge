@@ -234,7 +234,7 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
           {stage}
           <span className="t44c-rec-said">{failure && `${sideLabel}: ${failure.label.toLowerCase()}.`}</span>
         </div>
-        {failure && <p className="t44c-rec-why">{scn.why || failure.why} <span className="t44c-rec-ref">{failure.ref}</span></p>}
+        {failure && <p className="t44c-rec-why">{failure.why} <span className="t44c-rec-ref">{failure.ref}</span></p>}
         <div className="t44c-rec-row">{controls}</div>
       </div>
     );

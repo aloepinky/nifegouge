@@ -867,7 +867,7 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   Failure?; EP?, Side?; Check, Reveal, Play. Stage shows the card's own stage. Steps that are not
   memory items are `shown` (printed, EPDrill; a click or Skip still marks them). **Single-engine
   cruise** (`se`): one engine secured (`SECURED`, GEN OUT lit) for the current limiter cases of
-  NATOPS §15.13.1 b and c (same side: that PFD dark, a region's `screens`, and fuel quantity 0;
+  NATOPS §15.13.1 b and c, two failures to choose between (same side: that PFD dark, a region's `screens`, and fuel quantity 0;
   opposite: battery discharging), EP Generator Failure from step 4. A red annunciator coming on
   (`RED_LIGHT`, NATOPS Figure 12.2-1) flashes FAULT WARNING; pressing it resets it (the store's
   `press`, which CockpitPoster asks before a click goes to a step), and a red light coming on

@@ -202,11 +202,16 @@ export const FAILURES = {
   },
 };
 
-// What failed in each current limiter case is the current limiter, side given; NATOPS's
-// sentence for each case is the scenario's own `why`.
-FAILURES.limiter = {
-  label: 'Current limiter',
-  why: 'Battery life will be affected by current limiter status.',
+// The two current limiter cases are two failures to choose between (the user, 2026-12-04),
+// named as NATOPS Figure 15.13-1 names them; the side is the failed limiter's.
+FAILURES.limiterSame = {
+  label: 'Current limiter (same side)',
+  why: 'If a PFD has failed, the same-side current limiter has failed and the operating generator continues to power the battery bus. The battery should not discharge.',
+  ref: 'NATOPS §15.13.1',
+};
+FAILURES.limiterOpposite = {
+  label: 'Current limiter (opposite side)',
+  why: 'If the battery ammeter shows a discharge, the opposite-side current limiter has failed. The battery is powering the buses and equipment on the inoperative generator’s side.',
   ref: 'NATOPS §15.13.1',
 };
 
@@ -367,9 +372,8 @@ export const FAILURE_SCENARIOS = [
     // Single-engine cruise, the current limiter on the secured engine's side failed (NATOPS
     // §15.13.1 b and Figure 15.13-1): that side's PFD and fuel quantity indicator are lost
     // ("LH fuel will indicate 0 lbs"); the battery does not discharge.
-    id: 'limiter-same', side: 'random', secured: 'same', failed: ['limiter'], tau: 0.3,
+    id: 'limiter-same', side: 'random', secured: 'same', failed: ['limiterSame'], tau: 0.3,
     engine: () => ({ qty: 0 }), screens: ['{side} PFD'],
-    why: 'If a PFD has failed, the same-side current limiter has failed and the operating generator continues to power the battery bus. The battery should not discharge.',
     stages: { se: { ep: 'generator-failure', branch: 'same' } },
   },
   {
@@ -377,9 +381,8 @@ export const FAILURE_SCENARIOS = [
     // ammeter shows a discharge: the engine model's battery carrying the buses (t44cEngine.js
     // ELEC.battery, 23.7 V and 22 A out). ESTIMATE: the operating generator's load falling to its
     // own side's 0.25.
-    id: 'limiter-opposite', side: 'random', secured: 'opposite', failed: ['limiter'],
+    id: 'limiter-opposite', side: 'random', secured: 'opposite', failed: ['limiterOpposite'],
     engine: () => ({ gen: 0.25 }), system: { B: { amps: -22, volts: 23.7 } },
-    why: 'If the battery ammeter shows a discharge, the opposite-side current limiter has failed. The battery is powering the buses and equipment on the inoperative generator’s side.',
     stages: { se: { ep: 'generator-failure', branch: 'opposite' } },
   },
   {
