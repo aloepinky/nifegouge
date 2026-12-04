@@ -851,6 +851,17 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   `GAUGES` there). Clicking a later step's control with nothing but such steps between does
   them too (EPDrill `lookAhead`), and only once that click is taken: a click the gauges refuse
   passes nothing. The elapsed time clock is operated, not a gauge.
+- **EP recognition** (`/t44c/eps-limits`, set **Recognition**, since 2026-12-04, the user): the
+  poster shows a failure's gauges and lights, the student picks what failed, which side and which
+  EP (`RecognitionPick` in `T44CEPsLimits.js`), then does the EP on the poster. Data
+  `T44C/t44cRecognition.js` (tested), gauges `t44cRecognitionStore.js` (the engine store's face,
+  so `CockpitPoster` draws it; EPDrill's set flag `recognize` locks the card until named, and a
+  click while locked goes to the store's `inspect`: the boost pump's crossfeed check, NATOPS
+  §15.10.3). Scope: memory EPs and the -1C back page that gauges or lights show, plus Boost Pump,
+  Transfer Pump and Prop Linkage Failure (NATOPS Ch. 15). Failure names, `why` and steps are
+  NATOPS's words. Baseline is the user's (near max continuous at 1900: 1500 ft-lbs, ITT 780,
+  N1 100.8, FF 390, oil 55 °C / 99 psi, 1000 lb a side); `FLAMEOUT`'s windmilling figures are
+  placeholders awaiting the user's sim numbers. Not in Game Mode.
 - T-54A: two sets, EPs | Checklists (`T54A/t54aNormals.js`, NATOPS Ch. 7). NATOPS §7.2 keeps
   memorized flows apart from read checklists, so the page does: flows are typed and asterisked
   and drilled only with the EPs, under "Include Flows" (an `extra` with its own footnote);

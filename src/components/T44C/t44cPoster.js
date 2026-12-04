@@ -231,6 +231,12 @@ export const T44C_POSTER = {
           action: 'RH IGN IND', actions: ['RH IGN IND', 'Annunciator Panel'] },
         { id: 'ann-rh-fire', box: [0.696, 0.062, 0.031, 0.026], label: 'RH FIRE light',
           action: 'RH FIRE', actions: ['RH FIRE', 'Annunciator Panel'] },
+        // The CHIP DETECT lights, lit by EP recognition (t44cRecognition.js): the lamp-test grid's
+        // cells 18 and 26 (t44cFaults.js LAMP_CELLS), computed from it rather than placed by eye.
+        { id: 'ann-l-chip-detect', box: [0.2647 + 3 * 0.03074, 0.062, 0.029, 0.025], label: 'L CHIP DETECT light',
+          action: 'L CHIP DETECT', actions: ['L CHIP DETECT', 'Annunciator Panel'] },
+        { id: 'ann-r-chip-detect', box: [0.2647 + 11 * 0.03074, 0.062, 0.029, 0.025], label: 'R CHIP DETECT light',
+          action: 'R CHIP DETECT', actions: ['R CHIP DETECT', 'Annunciator Panel'] },
         // FAULT WARNING sits apart, left of the panel. Pressing it is how Before Start 9 ends and
         // seeing it flash is part of Before Start 10, so it does not answer for the panel.
         { id: 'ann-fault-warning', box: [0.228, 0.036, 0.024, 0.037], label: 'FAULT WARNING light',
@@ -333,6 +339,9 @@ export const T44C_POSTER = {
           action: 'Radios/NAVAIDs', actions: ['Radios/NAVAIDs', 'RTU'], values: ['SET'] },
         { box: [0.32, 0.626, 0.084, 0.088], label: 'Oil pressure and temperature',
           action: 'Oil Pressure', actions: ['Oil Pressure', 'Engine Instruments', 'Instruments/Nacelles'],
+          // The Chip Detector EP's first step: its secondary indications are oil pressure and
+          // temperature (NATOPS §15.9.1).
+          also: ['Check for secondary indications.'],
           values: { 'Oil Pressure': ['Thumbs up to lineman'], 'Engine Instruments': ['CHECKED'] } },
         { box: [0.406, 0.625, 0.085, 0.089], label: 'Fuel flow',
           action: 'Fuel Flow', actions: ['Fuel Flow', 'Engine Instruments', 'Instruments/Nacelles'],
@@ -432,7 +441,10 @@ export const T44C_POSTER = {
             'Attempt To Adjust Prop RPM to Normal Operating Range',
             // The normal checklists' prop-lever checks: feathering by hand and the primary
             // governor check are both done on these levers.
-            'Manual Feather', 'Primary Governors'],
+            'Manual Feather', 'Primary Governors',
+            // Prop Linkage Failure, two sentences done on the lever (NATOPS §15.14.2).
+            'Manipulate the prop lever to positively determine if the cockpit-prop control is lost.',
+            "If cockpit prop control is lost and rpm remains within safe limits, match the opposite prop's speed with the uncontrolled one and land as soon as practicable."],
           values: ['FEATHER', 'Full Forward', '1900 RPM', 'CHECKED', '1,900 rpm'] },
         { box: [0.71, 0.07, 0.263, 0.248], label: 'Condition levers',
           action: 'Condition Lever', actions: ['Condition Lever', 'Power Quadrant'],
@@ -477,25 +489,27 @@ export const T44C_POSTER = {
         // Each pump also answers for itself by side, which Before Start 8 (boost pumps) and After
         // Start 6 (transfer pumps) ask for one at a time, to light what each one moves.
         { id: 'boost-left', box: [0.132, 0.339, 0.044, 0.073], label: 'Left boost pump',
-          action: 'Boost Pumps', actions: ['Boost Pumps', 'Fuel Panel', 'Left Boost Pump'], values: ['OFF'] },
+          action: 'Boost Pumps', actions: ['Boost Pumps', 'Fuel Panel', 'Left Boost Pump'], also: ['Failed boost pump'], values: ['OFF'] },
         { id: 'boost-right', box: [0.813, 0.346, 0.046, 0.066], label: 'Right boost pump',
-          action: 'Boost Pumps', actions: ['Boost Pumps', 'Fuel Panel', 'Right Boost Pump'], values: ['OFF'] },
+          action: 'Boost Pumps', actions: ['Boost Pumps', 'Fuel Panel', 'Right Boost Pump'], also: ['Failed boost pump'], values: ['OFF'] },
 
         // Normal checklists. Rough, 2026-10-12: tune with ?spots.
         { id: 'transfer-left', box: [0.13, 0.209, 0.048, 0.069], label: 'Left transfer pump',
-          action: 'Transfer Pumps', actions: ['Transfer Pumps', 'Fuel Panel', 'Left Transfer Pump'], values: ['CHECKED/AUTO', 'OFF'] },
+          action: 'Transfer Pumps', actions: ['Transfer Pumps', 'Fuel Panel', 'Left Transfer Pump'], also: ['Transfer pump'], values: ['CHECKED/AUTO', 'OFF', 'OVERRIDE'] },
         { id: 'transfer-right', box: [0.813, 0.201, 0.046, 0.081], label: 'Right transfer pump',
-          action: 'Transfer Pumps', actions: ['Transfer Pumps', 'Fuel Panel', 'Right Transfer Pump'], values: ['CHECKED/AUTO', 'OFF'] },
+          action: 'Transfer Pumps', actions: ['Transfer Pumps', 'Fuel Panel', 'Right Transfer Pump'], also: ['Transfer pump'], values: ['CHECKED/AUTO', 'OFF', 'OVERRIDE'] },
         // FUEL QUANTITY TOTAL-NACELLE (NATOPS §2.9.8): Before Takeoff checks both, and the climb
         // and cruise Instruments/Nacelles put it back to TOTAL. `free`, as no step's control is
         // it. 2026-11-08, placed by eye off the drawing.
         { id: 'fuel-qty-switch', box: [0.48, 0.385, 0.04, 0.08], label: 'Fuel quantity TOTAL/NACELLE switch',
-          action: 'Fuel Quantity Switch', free: true, engineInput: { qtySel: true } },
+          action: 'Fuel Quantity Switch', free: true, engineInput: { qtySel: true },
+          // Transfer Pump Failure's first step (NATOPS §15.10.2) is read through this switch.
+          also: ['Check total and nacelle fuel quantity.'] },
         // TRANSFER TEST, held to L or R through After Start 6. 2026-10-30, drawn and checked by eye.
         { id: 'transfer-test', box: [0.468, 0.21, 0.056, 0.095], label: 'Transfer test switch',
           action: 'Transfer Test' },
         { box: [0.811, 0.473, 0.048, 0.072], label: 'Crossfeed',
-          action: 'Crossfeed', actions: ['Crossfeed', 'Fuel Panel'], values: ['CHECKED/AUTO', 'CLOSED'] },
+          action: 'Crossfeed', actions: ['Crossfeed', 'Fuel Panel'], values: ['CHECKED/AUTO', 'CLOSED', 'OPEN', 'As required'] },
         { id: 'fuel-qty-left', box: [0.201, 0.261, 0.203, 0.258], label: 'Left fuel quantity',
           action: 'Fuel Quantity', actions: ['Fuel Quantity', 'Instruments/Nacelles', 'Left Fuel Quantity'], also: ['Fuel Quantity Indicators', 'Fuel Quantity (Current Limiters)'],
           values: ['___ LBS, ___ LBS REQUIRED', 'Checked', 'CHECKED'] },
@@ -678,6 +692,9 @@ export const T44C_POSTER = {
     { label: 'Descend', action: 'Descend', values: ['As Required'], ep: true },
     { label: 'Evacuate Aircraft', action: 'Evacuate Aircraft', ep: true },
     { label: 'Land ASAP', action: 'Land as soon as possible.', ep: true },
+    { label: 'Land As Soon As Practicable', action: 'Land as soon as practicable.', ep: true },
+    // The Chip Detector EP with no secondary indications (NATOPS §15.9.1).
+    { label: "Engine at AC's Discretion", action: 'Engine may be used at the discretion of the aircraft commander for situations requiring power.', ep: true },
     { label: 'Emer Shutdown Checklist', action: 'Emergency Shutdown Checklist', values: ['Execute'], ep: true },
     { label: 'Alt Prop Feather Checklist', action: 'Alternate Prop Feather Checklist', values: ['As Required'], ep: true },
 

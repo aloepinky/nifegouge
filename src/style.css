@@ -9521,6 +9521,83 @@ textarea.incorrect-answer {
   min-height: 32px;
 }
 
+/* EP recognition (T44CEPsLimits.js RecognitionPick): the phase and three picks over a locked
+   card, then what failed and NATOPS's sentence for it. One height either way, so the card under
+   it never moves. */
+.t44c-rec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink);
+  min-height: calc(6 * 1.35em + 36px);
+}
+
+.t44c-rec p {
+  margin: 0;
+  padding: 0 8px;
+  text-align: center;
+  line-height: 1.35;
+}
+
+.t44c-rec-phase {
+  font-weight: 600;
+}
+
+.t44c-rec-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.t44c-rec-row select,
+.t44c-rec-row button {
+  font-size: 13px;
+  padding: 4px 6px;
+  max-width: 100%;
+}
+
+.t44c-rec-pick {
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+}
+
+select.correct-answer {
+  background-color: var(--ok-bg) !important;
+  border-color: #4caf50 !important;
+}
+
+select.incorrect-answer {
+  background-color: var(--bad-bg) !important;
+  border-color: #d32f2f !important;
+}
+
+.t44c-rec-said {
+  font-weight: 600;
+}
+
+.t44c-rec-first--wrong {
+  color: #d32f2f;
+}
+
+.t44c-rec-ref {
+  color: var(--ink-accent);
+  white-space: nowrap;
+}
+
+/* The locked card: its steps are there (the card keeps its size) but hidden until the failure
+   and the EP are named. */
+.epl-card--locked .epl-step,
+.epl-card--locked .epl-decision,
+.epl-card--locked .epl-note,
+.epl-card--locked .epl-done {
+  visibility: hidden;
+}
+
 /* What the gauges said when a step went in too early, which start it was, or a chaos fault and
    its causes: four lines held whether empty or not, so the card under it never moves. */
 .t44c-start-note {

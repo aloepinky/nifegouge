@@ -459,7 +459,7 @@ function Drill({
   eps, title, footnote, top, above, left, right, sideWidth = 200,
   aliases = DEFAULT_ALIASES, normal = false, read = false, calls = false, crew = false, sequential = false, modes = null, extraToggle = null,
   practice = null, initialFull = null, onFull,
-  nwc, nwcHints, isGameActive = false, onGameComplete, engine = null, detours = [],
+  nwc, nwcHints, isGameActive = false, onGameComplete, engine = null, detours = [], recognize = false,
 }) {
   // One number sets both columns; a pair sets them separately, which a bespoke layout needs —
   // Advanced hangs a column of buttons on the left and a stack of three panels on the right.
@@ -544,6 +544,12 @@ function Drill({
   // place of the list's card until Previous or Next, which go back into the list.
   const [detour, setDetour] = useState(null);
   const ep = (detour && detours.find((d) => d.id === detour)) || eps[order[pos]];
+  // `recognize` (the T-44C's EP recognition): the card is locked until the page's `above` slot
+  // says the failure and the EP have been named (`api.unlock`). Till then a poster click goes to
+  // the engine's `inspect` (a check that shows something, such as the crossfeed switch) and fills
+  // nothing. In Simple Mode there are no gauges to read, so nothing is locked.
+  const [unlocked, setUnlocked] = useState(false);
+  const locked = recognize && full && !isGameActive && !unlocked;
   const steps = useMemo(() => ep.rows.filter((r) => r.id), [ep]);
 
   // `engine`: a model of the engines the poster draws live (the T-44C's starts,
@@ -698,6 +704,7 @@ function Drill({
     misses.current = 0;
     leftOpen.current = new Set();
     missedRef.current = new Set();
+    setUnlocked(false);
     setResetKey((k) => k + 1);
   };
 
@@ -802,6 +809,10 @@ function Drill({
   const fill = (action, fragment, values, wordings) => {
     setHint(null);
     setShown([]);
+    if (locked) {
+      if (engine && engine.inspect) engine.inspect(wordings || [action]);
+      return;
+    }
     if (abortedBy(wordings || [action])) return;
     let step = nextOpen();
     if (!step) return;
@@ -1033,6 +1044,7 @@ function Drill({
   };
 
   const pressHint = () => {
+    if (locked) return;
     const open = nextOpen();
     const text = open ? hintFor(open) : null;
     aim(text);
@@ -1041,6 +1053,7 @@ function Drill({
   };
 
   const skip = () => {
+    if (locked) return;
     const open = nextOpen();
     if (!open) return;
     aim(open.text);
@@ -1078,6 +1091,7 @@ function Drill({
   };
 
   const allAnswers = () => {
+    setUnlocked(true);
     watched.current = {};
     misses.current = 0;
     const next = { ...data, ...answers };
@@ -1115,6 +1129,7 @@ function Drill({
     misses.current = 0;
     leftOpen.current = new Set();
     missedRef.current = new Set();
+    setUnlocked(false);
     setResetKey((k) => k + 1);
     // Abnormal Start from the EP list stays an EP (see `viaAbort`).
     const solo = engine && engine.follows && engine.follows(ep.id) && !detour && viaAbort.current !== ep.id;
@@ -1187,7 +1202,9 @@ function Drill({
     engine: isGameActive ? null : engine, engineNote, reset,
     openEp,
     hasEp: (id) => eps.some((e) => e.id === id) || detours.some((d) => d.id === id),
-    epId: ep.id };
+    epId: ep.id,
+    // EP recognition: whether the card is still locked, and the slot's way to open it.
+    locked, unlock: () => setUnlocked(true) };
 
   // The NWC affordance: a step or a title only grows one when the publication prints something
   // against it, so its presence is itself information.
@@ -1331,9 +1348,9 @@ function Drill({
 
   let n = (ep.start || 1) - 1;
   const card = (
-    <div className={cardClassFor(ep)}>
+    <div className={`${cardClassFor(ep)}${locked ? ' epl-card--locked' : ''}`}>
       <div className="epl-card-title">
-        {ep.title}
+        {locked ? 'What failed?' : ep.title}
         {nwcButton(ep.id, 'epl-nwc-btn epl-nwc-btn--title')}
       </div>
       {ep.rows.map((row, i) => {
@@ -1503,7 +1520,7 @@ function Drill({
                       {eps.map((e, i) => (
                         <li key={e.id} role="option" aria-selected={order[pos] === i}>
                           <button type="button" className={order[pos] === i ? 'active' : ''} onClick={() => jump(i)}>
-                            {i + 1}. {e.title}
+                            {i + 1}. {recognize && e.list ? e.list : e.title}
                           </button>
                         </li>
                       ))}

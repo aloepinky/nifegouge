@@ -1,0 +1,281 @@
+// EP recognition, the T-44C (the user, 2026-12-04): the poster shows the gauges and lights of a
+// failure, the student says what failed and which EP it is, then does the EP on the poster.
+// Pure data, no JSX; the poster draws it through t44cRecognitionStore.js.
+//
+// Scope, the user's rulings: the memory EPs and the EPs on the back of the NATOPS Checklist
+// (01-T44AAC-1C), plus the NATOPS Ch. 15 procedures the look-alikes need (Boost Pump Failure,
+// Transfer Pump Failure, Prop Linkage Failure). EPs not shown by gauges or annunciators (smoke,
+// fumes, trim, terrain, pressurization, spin, windshear, ditching) are left out.
+//
+// The words are NATOPS's: the failure names, the EP steps (verbatim, or as the -1C prints them),
+// and `why`, the systems sentence shown once the student has answered.
+
+import { T44C_EPS } from './t44cData';
+
+// Normal flight, the user's figures (2026-12-04) off the limits sheet: at or a little below
+// maximum continuous at 1900 rpm (1520 ft-lbs), ITT and N1 near the top of maximum continuous
+// (790 °C, 101.5 percent), fuel flow near the 400 pph of maximum continuous, oil temperature in
+// the middle of 10 to 99 °C, oil pressure 99 psi, fuel 2000 lb (1000 a side). The electrics,
+// bleed-air gauges and oxygen are the engine model's running figures (t44cEngine.js: 0.23 a
+// generator with both on, 28.2 V and 0 A charged, 5.9 in. Hg and 18.0 psi, 1550 psi).
+const ENGINE = { trq: 1500, np: 1900, itt: 780, n1: 100.8, ff: 390, oilT: 55, oilP: 99, gen: 0.23, qty: 1000 };
+export const SYSTEM = { B: { volts: 28.2, amps: 0, prop: 0 }, S: { suction: 5.9, pneumatic: 18.0, oxygen: 1550 } };
+
+// Max power on the takeoff roll and climb: props at 2200, 1315 ft-lbs (maximum continuous at
+// 2200 on the limits sheet).
+const TAKEOFF = { ...ENGINE, trq: 1315, np: 2200, ff: 400 };
+// On deck at LOW IDLE: the engine model's settled low idle (t44cEngine.js RUN, 52.0 percent).
+const DECK = { ...ENGINE, trq: 108, np: 973, itt: 630, n1: 52.0, ff: 104, oilT: 62, oilP: 99 };
+
+export const PHASES = {
+  cruise: { label: 'Cruise', engine: ENGINE },
+  deck: { label: 'On deck', engine: DECK },
+  roll: { label: 'Takeoff roll', engine: TAKEOFF },
+  climb: { label: 'After takeoff, landing gear down', engine: TAKEOFF },
+};
+
+// A flamed-out engine's gauges fall to these (NATOPS §15.1: "a drop in ITT, torque, and turbine
+// rpm"). No publication gives the windmilling figures; these are placeholders until the user's
+// sim numbers: oil pressure is the engine model's at that N1 (t44cEngine.js OIL).
+export const FLAMEOUT = { trq: 0, np: 1200, itt: 250, n1: 12, ff: 0, oilP: 13, gen: 0 };
+
+// The gauges that wander a little in normal flight ("hover", the user), and by how much.
+export const HOVER = { trq: 8, itt: 3, n1: 0.2, ff: 3 };
+
+// Gauge digits as the engine model writes them.
+export const fmt = (gauge, v) => {
+  if (gauge === 'n1' || gauge === 'volts' || gauge === 'suction' || gauge === 'pneumatic' || gauge === 'prop') {
+    return Math.max(0, v).toFixed(1);
+  }
+  if (gauge === 'gen') return Math.max(0, v).toFixed(2);
+  return String(Math.max(0, Math.round(v)));
+};
+
+const SIDE = { L: 'LH', R: 'RH' };
+
+// What failed, as NATOPS names it. `why` is shown once answered.
+export const FAILURES = {
+  flameout: {
+    label: 'Engine flameout',
+    why: 'An indication of impending engine failure or flameout usually is preceded by unstable engine operation. A flameout condition is indicated by a drop in ITT, torque, and turbine rpm.',
+    ref: 'NATOPS §15.1',
+  },
+  edfp: {
+    label: 'Engine-driven fuel pump',
+    why: 'The engine-driven fuel pump will sustain engine operation after failure of the electric boost pump; however, failure of the engine-driven fuel pump will result in flameout.',
+    ref: 'NATOPS §15.10.1',
+  },
+  fire: {
+    label: 'Engine compartment fire',
+    why: 'Illumination of the FIRE warning light is usually the first indication of engine compartment fire. Confirm if possible that fire actually exists by checking engine instruments and nacelles. Sunlight can cause illumination of a warning light.',
+    ref: 'NATOPS §15.6.1',
+  },
+  chip: {
+    label: 'Metal particles in the prop reduction gearbox',
+    why: 'Illumination (or flicker) of the CHIP DETECT light indicates that metal particles may be present in the prop reduction gearbox. Secondary indications include, but are not limited to, fluctuating or abnormal oil pressure or temperature.',
+    ref: 'NATOPS §15.9.1',
+  },
+  govOverspeed: {
+    label: 'Primary governor (overspeed)',
+    why: 'An uncommanded and uncontrollable prop overspeed greater than 2,200 rpm indicates failure of the primary governor. If the primary governor fails in the overspeed condition, the overspeed governor will maintain a maximum prop speed of 2,288 ±40 rpm, but may not control minimum blade angle.',
+    ref: 'NATOPS §15.14.1',
+  },
+  govFeather: {
+    label: 'Primary governor (feather)',
+    why: 'If the governor fails in the feather condition, thrust will be lost, torque will increase, prop rpm will decrease. With climb power applied when the uncommanded feather occurs, the torque may exceed 2200 lb.ft and the prop may still be turning as high as 1100 rpm until power is reduced.',
+    ref: 'NATOPS §15.14.1',
+  },
+  linkage: {
+    label: 'Prop governor control linkage',
+    why: 'If the prop governor control linkage fails, the affected prop will go to 2,200 rpm or maintain the last rpm setting.',
+    ref: 'NATOPS §15.14.2',
+  },
+  boost: {
+    label: 'Boost pump',
+    why: 'A boost pump failure with crossfeed in AUTO will be noted by illumination of the yellow FUEL CROSSFEED annunciator light. The failed boost pump is identified by momentarily placing the crossfeed switch in the CLOSED position. The red LH or RH FUEL PRESSURE light will illuminate indicating the failed boost pump.',
+    ref: 'NATOPS §15.10.3',
+  },
+  transfer: {
+    label: 'Transfer pump',
+    why: 'Illumination of the LH or RH NO FUEL TRANSFER light indicates a possible failure of the corresponding transfer pump.',
+    ref: 'NATOPS §15.10.2',
+  },
+  leak: {
+    label: 'Fuel leak',
+    why: 'A fuel leak may be evidenced by the smell of fuel in the cockpit, a rapid drop in fuel quantity, or sighted visually. The first concern of the crew must be to guard against the outbreak of an engine fire.',
+    ref: 'NATOPS §15.11',
+  },
+};
+
+export const SIDES = [{ id: 'L', label: 'Left' }, { id: 'R', label: 'Right' }, { id: 'B', label: 'Both' }];
+
+// The procedures not already on the EPs sheet (T44C_EPS), each as its publication prints it.
+// Every step carries its printed number (`num`), so a scenario that keeps one branch keeps the
+// numbering.
+const s = (id, num, action, value = '', more = {}) => ({ id, num, text: value ? `${action} - ${value}` : action, ...more });
+
+const FOLLOW_ON = [
+  {
+    // NATOPS Checklist 01-T44AAC-1C, p. 2; NATOPS §15.9.1.
+    id: 'chip-detector',
+    title: 'Chip Detector Light Illuminated',
+    rows: [
+      s('cd1', 1, 'Check for secondary indications.'),
+      { decision: 'IF SECONDARY INDICATIONS EXIST:', branch: 'secondary' },
+      s('cd2', 2, 'Emergency Shutdown Checklist', 'Execute', { branch: 'secondary' }),
+      s('cd3', 3, 'Land as soon as possible.', '', { branch: 'secondary' }),
+      { decision: 'IF SECONDARY INDICATIONS DO NOT EXIST:', branch: 'none' },
+      s('cd4', 4, 'Engine may be used at the discretion of the aircraft commander for situations requiring power.', '', { branch: 'none' }),
+      s('cd5', 5, 'Land as soon as possible.', '', { branch: 'none' }),
+    ],
+  },
+  {
+    // NATOPS §15.10.3.
+    id: 'boost-pump-failure',
+    title: 'Boost Pump Failure',
+    rows: [
+      s('bp1', 1, 'Failed boost pump', 'OFF'),
+      s('bp2', 2, 'Crossfeed', 'OPEN'),
+      s('bp3', 3, 'Crossfeed', 'As required'),
+      s('bp4', 4, 'Land as soon as practicable.'),
+    ],
+  },
+  {
+    // NATOPS §15.10.2. The scenario shows fuel in the wing tanks (total above nacelle).
+    id: 'transfer-pump-failure',
+    title: 'Transfer Pump Failure',
+    rows: [
+      s('tp1', 1, 'Check total and nacelle fuel quantity.'),
+      { decision: 'IF NO FUEL REMAINS IN THE WING TANKS:', branch: 'empty' },
+      s('tp2', 2, 'Transfer pump', 'OFF', { branch: 'empty' }),
+      { decision: 'IF FUEL REMAINS IN THE WING TANKS AND IT IS DEEMED NECESSARY TO UTILIZE THE 28 GALLONS OF FUEL THAT WOULD OTHERWISE REMAIN TRAPPED:', branch: 'wing' },
+      s('tp3', 3, 'Transfer pump', 'OVERRIDE', { branch: 'wing' }),
+      { decision: 'IF LIGHT REMAINS ON:', branch: 'wing' },
+      s('tp4', 4, 'Transfer pump', 'OFF', { branch: 'wing' }),
+      s('tp5', 5, 'Land as soon as practicable.'),
+    ],
+  },
+  {
+    // NATOPS §15.14.2.
+    id: 'prop-linkage-failure',
+    title: 'Prop Linkage Failure',
+    rows: [
+      s('pl1', 1, 'Manipulate the prop lever to positively determine if the cockpit-prop control is lost.'),
+      s('pl2', 2, "If cockpit prop control is lost and rpm remains within safe limits, match the opposite prop's speed with the uncontrolled one and land as soon as practicable."),
+    ],
+  },
+];
+
+// The memory EPs keep their asterisks; the sheet's own steps are numbered in order.
+const numbered = (ep) => {
+  let n = 0;
+  return { ...ep, rows: ep.rows.map((r) => (r.id ? { ...r, num: (n += 1) } : r)) };
+};
+const PROCEDURES = Object.fromEntries([
+  ...T44C_EPS.map(numbered),
+  ...FOLLOW_ON,
+].map((p) => [p.id, p]));
+
+// A branch the Emergency Shutdown Checklist's decision line splits: steps 4 to 6 only with a
+// fire or fuel leak (NATOPS §15.2).
+const ESC_FIRE = new Set(['esc4', 'esc5', 'esc6']);
+
+// Every EP the student may name: the EPs sheet's titles, then the added procedures.
+export const EP_CHOICES = [...T44C_EPS, ...FOLLOW_ON].map((p) => ({ id: p.id, label: p.title }));
+
+// The scenarios. `side`: 'random' draws L or R as the card opens, 'B' is both engines.
+// `engine` overrides the failed side's gauges (`both` every side's); `lights` are lit on the
+// failed side (`{side}` becomes LH or RH, `{s}` L or R); `fluctuate` swings a gauge between two
+// figures; `dropping` takes a gauge down this much a second; `inspect` is what a poster click
+// shows before the EP is named (the boost pump's crossfeed check).
+// `failed` is what failed (any of the list is right), `ep` the EP, `branch` the one branch of
+// the EP kept.
+export const SCENARIOS = [
+  {
+    id: 'rec-flameout', phase: 'cruise', side: 'random', engine: FLAMEOUT, decay: true,
+    failed: ['flameout', 'edfp'], ep: 'emer-shutdown-checklist', branch: 'nofire',
+  },
+  {
+    id: 'rec-dual-flameout', phase: 'cruise', side: 'B', engine: FLAMEOUT, decay: true,
+    failed: ['flameout', 'edfp'], ep: 'windmilling-airstart',
+  },
+  {
+    id: 'rec-fire', phase: 'cruise', side: 'random', lights: ['{side} FIRE', '{side} FIRE EXT'],
+    failed: ['fire'], ep: 'emer-shutdown-checklist',
+  },
+  {
+    id: 'rec-fire-deck', phase: 'deck', side: 'random', lights: ['{side} FIRE', '{side} FIRE EXT'],
+    failed: ['fire'], ep: 'emer-shutdown-deck',
+  },
+  {
+    id: 'rec-abort', phase: 'roll', side: 'random', engine: FLAMEOUT, decay: true,
+    failed: ['flameout', 'edfp'], ep: 'aborting-takeoff',
+  },
+  {
+    id: 'rec-efat', phase: 'climb', side: 'random', engine: FLAMEOUT, decay: true,
+    failed: ['flameout', 'edfp'], ep: 'eng-fail-after-takeoff',
+  },
+  {
+    // Secondary indications: oil pressure fluctuating below the 85 psi floor (NATOPS §15.9).
+    id: 'rec-chip-secondary', phase: 'cruise', side: 'random', lights: ['{s} CHIP DETECT'],
+    fluctuate: { gauge: 'oilP', low: 62, high: 90 },
+    failed: ['chip'], ep: 'chip-detector', branch: 'secondary',
+  },
+  {
+    id: 'rec-chip', phase: 'cruise', side: 'random', lights: ['{s} CHIP DETECT'],
+    failed: ['chip'], ep: 'chip-detector', branch: 'none',
+  },
+  {
+    // 2,288 rpm (NATOPS §15.14.1); torque at the same power, 1500 × 1900 / 2288.
+    id: 'rec-gov-overspeed', phase: 'cruise', side: 'random', engine: { np: 2288, trq: 1246 },
+    failed: ['govOverspeed'], ep: 'primary-governor-failure',
+  },
+  {
+    // Climb power when it feathered: torque over 2200, the prop at 1100 (NATOPS §15.14.1).
+    id: 'rec-gov-feather', phase: 'climb', side: 'random', engine: { np: 1100, trq: 2250 },
+    failed: ['govFeather'], ep: 'primary-governor-failure',
+  },
+  {
+    // 2,200 rpm (NATOPS §15.14.2); torque at the same power, 1500 × 1900 / 2200.
+    id: 'rec-linkage', phase: 'cruise', side: 'random', engine: { np: 2200, trq: 1295 },
+    failed: ['linkage'], ep: 'prop-linkage-failure',
+  },
+  {
+    id: 'rec-boost', phase: 'cruise', side: 'random', lights: ['FUEL CROSSFEED'],
+    inspect: { Crossfeed: { lights: ['{s} FUEL PRESSURE'], drop: ['FUEL CROSSFEED'], for: 3 } },
+    failed: ['boost'], ep: 'boost-pump-failure',
+  },
+  {
+    id: 'rec-transfer', phase: 'cruise', side: 'random', lights: ['{side} NO FUEL TRANSFER'],
+    failed: ['transfer'], ep: 'transfer-pump-failure', branch: 'wing',
+  },
+  {
+    // "A rapid drop in fuel quantity" (NATOPS §15.11): 5 lb a second, the site's figure.
+    id: 'rec-leak', phase: 'cruise', side: 'random', dropping: { gauge: 'qty', rate: 5 },
+    failed: ['leak'], ep: 'fuel-leaks',
+  },
+];
+
+// A scenario's card: its EP's rows with only its own branch, the steps' ids made the scenario's
+// own (the drill keeps typed answers by id across cards).
+const keep = (scn, row) => {
+  if (scn.ep === 'emer-shutdown-checklist' && scn.branch === 'nofire' && ESC_FIRE.has(row.id)) return false;
+  return !row.branch || row.branch === scn.branch;
+};
+
+export const cardOf = (scn) => {
+  const ep = PROCEDURES[scn.ep];
+  return {
+    id: scn.id,
+    title: ep.title,
+    list: PHASES[scn.phase].label,
+    rows: ep.rows.filter((r) => keep(scn, r)).map(({ branch, ...r }) => (r.id ? { ...r, id: `${scn.id}-${r.id}` } : r)),
+  };
+};
+
+export const T44C_RECOGNITION = SCENARIOS.map(cardOf);
+export const scenarioById = (id) => SCENARIOS.find((x) => x.id === id);
+
+// The lights a scenario lights, for one failed side.
+export const lightsFor = (names, side) => (names || []).flatMap((w) => (side === 'B' ? ['L', 'R'] : [side])
+  .map((k) => w.replace('{side}', SIDE[k]).replace('{s}', k)));

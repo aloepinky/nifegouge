@@ -6,6 +6,8 @@ import { T44C_HOLLYWOOD, T44C_MEMORY_NORMALS } from './T44C/t44cNormals';
 import { T44C_CASES } from './T44C/t44cCases';
 import { SCENARIOS } from './T44C/t44cEngine';
 import { createT44CEngine, RANDOM } from './T44C/t44cEngineStore';
+import { EP_CHOICES, FAILURES, PHASES, SIDES as FAILED_SIDES, scenarioById, T44C_RECOGNITION } from './T44C/t44cRecognition';
+import { createRecognitionStore } from './T44C/t44cRecognitionStore';
 import { T44C_POSTER, T44C_ALIASES, t44cRegion } from './T44C/t44cPoster';
 import ActionButtons from './epsLimits/ActionButtons';
 import { PosterRegion, usePoster } from './epsLimits/CockpitPoster';
@@ -152,6 +154,72 @@ function StartControls({ engine, reset, epId, engineNote, discrepancy }) {
   );
 }
 
+// EP recognition (T44C/t44cRecognition.js): over the locked card, what failed, which side and
+// which EP, checked together. The first Check is the graded one; a wrong pick stays red until
+// changed. Right, or All Answers, opens the card and shows NATOPS's systems sentence for it.
+const FAILURE_LIST = Object.entries(FAILURES).map(([id, f]) => ({ id, label: f.label }));
+
+function RecognitionPick({ engine, epId, locked, unlock }) {
+  const [pick, setPick] = useState({ failed: '', side: '', ep: '' });
+  const [marks, setMarks] = useState({});
+  const [first, setFirst] = useState(null);
+  const scn = scenarioById(epId);
+  if (!scn) return null;
+  const truth = () => {
+    const a = engine.answer() || {};
+    return { failed: a.failed || [], side: a.side, ep: scn.ep };
+  };
+  const set = (k, v) => { setPick((p) => ({ ...p, [k]: v })); setMarks((m) => ({ ...m, [k]: '' })); };
+  const check = () => {
+    const t = truth();
+    const m = {
+      failed: t.failed.includes(pick.failed) ? 'correct' : 'incorrect',
+      side: pick.side === t.side ? 'correct' : 'incorrect',
+      ep: pick.ep === t.ep ? 'correct' : 'incorrect',
+    };
+    setMarks(m);
+    const right = Object.values(m).every((x) => x === 'correct');
+    if (first === null) setFirst(right);
+    if (right) unlock();
+  };
+  const cls = (k) => `t44c-rec-pick${marks[k] ? ` ${marks[k]}-answer` : ''}`;
+  if (!locked) {
+    const t = truth();
+    const failure = FAILURES[t.failed.includes(pick.failed) ? pick.failed : t.failed[0]];
+    const sideLabel = (FAILED_SIDES.find((x) => x.id === t.side) || {}).label;
+    return (
+      <div className="t44c-rec">
+        <p className="t44c-rec-said">
+          {failure && `${sideLabel}: ${failure.label.toLowerCase()}.`}
+          {first !== null && <span className={first ? 't44c-rec-first--right' : 't44c-rec-first--wrong'}>{first ? ' Right first time.' : ' Not right first time.'}</span>}
+        </p>
+        {failure && <p className="t44c-rec-why">{failure.why} <span className="t44c-rec-ref">{failure.ref}</span></p>}
+      </div>
+    );
+  }
+  return (
+    <div className="t44c-rec">
+      <p className="t44c-rec-phase">{PHASES[scn.phase].label}</p>
+      <div className="t44c-rec-row">
+        <select aria-label="What failed" className={cls('failed')} value={pick.failed} onChange={(e) => set('failed', e.target.value)}>
+          <option value="">What failed?</option>
+          {FAILURE_LIST.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
+        </select>
+        <select aria-label="Which side" className={cls('side')} value={pick.side} onChange={(e) => set('side', e.target.value)}>
+          <option value="">Side?</option>
+          {FAILED_SIDES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+        </select>
+        <select aria-label="Which EP" className={cls('ep')} value={pick.ep} onChange={(e) => set('ep', e.target.value)}>
+          <option value="">Which EP?</option>
+          {EP_CHOICES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+        </select>
+        <button type="button" onClick={check} disabled={!pick.failed || !pick.side || !pick.ep}
+          title={!pick.failed || !pick.side || !pick.ep ? 'Pick all three first' : undefined}>Check</button>
+      </div>
+    </div>
+  );
+}
+
 function LeftSide(api) {
   const view = useT44CPoster(api);
   return (
@@ -169,7 +237,7 @@ function LeftSide(api) {
 // pre-stall checks), and every normal checklist read as the FTI's Appendix F "Hollywood
 // Checklist" runs them, the way Primary reads its Quadfold. With that button on, every card
 // shows both kinds of cockpit button. See T44C/t44cNormals.js for the sources.
-const SETS = [
+const setsWith = (recognition) => [
   {
     id: 'eps',
     label: 'EPs',
@@ -191,18 +259,28 @@ const SETS = [
     id: 'cases', label: 'SSE Cases', eps: T44C_CASES, nwc: null, calls: true, sequential: true,
     title: 'T-44C SSE CASES', footnote: '* DENOTES CRITICAL ACTION MEMORY ITEMS · † REQUIRES CONCURRENCE OF BOTH PILOTS',
   },
+  // EP recognition (T44C/t44cRecognition.js): the gauges show a failure; say what failed and
+  // which EP, then do it. Its own store draws the gauges, in place of the engine model.
+  {
+    id: 'recognition', label: 'Recognition', eps: T44C_RECOGNITION, nwc: null, recognize: true, engine: recognition,
+    title: 'T-44C EP RECOGNITION', footnote: '* DENOTES CRITICAL ACTION MEMORY ITEMS · † REQUIRES CONCURRENCE OF BOTH PILOTS',
+    above: (api) => <RecognitionPick key={`${api.epId}-${api.resetKey}`} {...api} />,
+  },
 ];
 
 function T44CEPs(game) {
   // One model for the page, so a start carries on into the Abnormal Start EP and back.
   const [engine] = useState(createT44CEngine);
   useEffect(() => () => engine.dispose(), [engine]);
+  const [recognition] = useState(createRecognitionStore);
+  useEffect(() => () => recognition.dispose(), [recognition]);
+  const [sets] = useState(() => setsWith(recognition));
   return (
     <EPDrill
       {...game}
       engine={engine}
       detours={DETOURS}
-      sets={SETS}
+      sets={sets}
       aliases={T44C_ALIASES}
       sideWidth={[300, 300]}
       top={(api) => <MainPanel {...api} />}
