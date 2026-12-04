@@ -1,45 +1,84 @@
-import { FLAMEOUT, fmt, HOVER, lightsFor, PHASES, scenarioById, SYSTEM } from './t44cRecognition';
+import {
+  effectsFor, FLAMEOUT, fmt, HOVER, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
+} from './t44cRecognition';
 
 // EP recognition's gauges (t44cRecognition.js) for the poster, with the engine store's face
 // (t44cEngineStore.js) so CockpitPoster draws them as it draws the engine model: `subscribe`,
-// `getSnapshot` → { active, readouts, lights, drives }. The drill's other calls into an engine
-// (open, gate, fire, skip...) are answered here, most of them by doing nothing: the picture is
-// the failure, and nothing the student does moves it but the one check NATOPS describes (the
-// boost pump's crossfeed, `inspect`).
+// `getSnapshot` → { active, readouts, lights, drives }.
+//
+// Opened, a card shows its failure at once. Played (`play`, the user, 2026-12-04), the gauges
+// read normal for ONSET seconds, the failure comes in, and each step the drill fills (`skip`,
+// `fire`) moves the gauges as EFFECTS says. A click before the EP is named goes to `inspect`:
+// the boost pump's crossfeed check (NATOPS §15.10.3).
 
 const TICK_MS = 250;
 const DECAY_TAU = 3; // seconds, a flamed-out engine's gauges falling to FLAMEOUT
 const SIDES = ['L', 'R'];
+const SIDE = { L: 'LH', R: 'RH' };
+const TEXT = Object.fromEntries(T44C_RECOGNITION.flatMap((c) => c.rows.filter((r) => r.id).map((r) => [r.id, r.text])));
 
 export function createRecognitionStore(rand = Math.random) {
   let scn = null;
   let side = null;
   let t = 0;
+  let onset = 0;
   let timer = null;
   let shown = null; // { lights, drop, until }
+  let done = []; // { at, effect, sides } in order
   let snapshot = { active: false };
   const listeners = new Set();
   const failedSides = () => (side === 'B' ? SIDES : [side]);
 
-  const gauges = () => {
+  // The failure on its own, before any step.
+  const failure = (k, i, g, at) => {
     const base = PHASES[scn.phase].engine;
+    let v = base[g];
+    if (g in HOVER) v += HOVER[g] * Math.sin(at * 0.7 + i * 2.1 + g.length);
+    const tf = at - onset;
+    if (tf < 0 || !failedSides().includes(k)) return v;
+    if (scn.engine && g in scn.engine) {
+      v = scn.decay ? scn.engine[g] + (base[g] - scn.engine[g]) * Math.exp(-tf / DECAY_TAU) : scn.engine[g];
+    }
+    if (scn.engine === FLAMEOUT && g === 'ff') v = 0;
+    if (scn.fluctuate && scn.fluctuate.gauge === g) {
+      const { low, high } = scn.fluctuate;
+      v = low + (high - low) * (0.5 + 0.5 * Math.sin(tf * 2.3) * Math.cos(tf * 0.9));
+    }
+    if (scn.dropping && scn.dropping.gauge === g) v -= scn.dropping.rate * tf;
+    return v;
+  };
+
+  // A step's figure for one gauge, or undefined where it sets none.
+  const targetOf = (d, k, g) => {
+    const e = d.effect;
+    if (e.set === 'baseline') return PHASES[scn.phase].engine[g];
+    let v = e.set && e.set[g];
+    const before = done.slice(0, done.indexOf(d)).filter((x) => x.sides.includes(k)).map((x) => x.effect.id);
+    Object.entries(e.after || {}).forEach(([id, more]) => { if (before.includes(id) && g in more) v = more[g]; });
+    return v;
+  };
+
+  // The gauge after the first `n` steps: each eases from the value it found to its figure.
+  const valueAt = (k, i, g, at, n) => {
+    if (n === 0) return failure(k, i, g, at);
+    const d = done[n - 1];
+    const target = d.sides.includes(k) ? targetOf(d, k, g) : undefined;
+    if (target === undefined || d.at > at) return valueAt(k, i, g, at, n - 1);
+    const from = valueAt(k, i, g, d.at, n - 1);
+    let to = target;
+    if (d.effect.down) to = Math.min(from, target);
+    if (d.effect.up) to = Math.max(from, target);
+    return to + (from - to) * Math.exp(-(at - d.at) / (d.effect.tau || 2));
+  };
+
+  const dark = () => done.some((d) => d.effect.dark);
+
+  const gauges = () => {
+    if (dark()) return { L: {}, R: {}, B: {}, S: { oxygen: fmt('oxygen', SYSTEM.S.oxygen) } };
     const out = {};
     SIDES.forEach((k, i) => {
-      const e = { ...base };
-      // A small wander, each engine on its own phase.
-      Object.entries(HOVER).forEach(([g, amp]) => { e[g] += amp * Math.sin(t * 0.7 + i * 2.1 + g.length); });
-      if (failedSides().includes(k)) {
-        Object.entries(scn.engine || {}).forEach(([g, v]) => {
-          e[g] = scn.decay ? v + (base[g] - v) * Math.exp(-t / DECAY_TAU) : v;
-        });
-        if (scn.engine === FLAMEOUT) e.ff = 0;
-        if (scn.fluctuate) {
-          const { gauge, low, high } = scn.fluctuate;
-          e[gauge] = low + (high - low) * (0.5 + 0.5 * Math.sin(t * 2.3) * Math.cos(t * 0.9));
-        }
-        if (scn.dropping) e[scn.dropping.gauge] -= scn.dropping.rate * t;
-      }
-      out[k] = Object.fromEntries(Object.entries(e).map(([g, v]) => [g, fmt(g, v)]));
+      const gs = Object.keys(PHASES[scn.phase].engine);
+      out[k] = Object.fromEntries(gs.map((g) => [g, fmt(g, valueAt(k, i, g, t, done.length))]));
     });
     Object.entries(SYSTEM).forEach(([k, gs]) => {
       out[k] = Object.fromEntries(Object.entries(gs).map(([g, v]) => [g, fmt(g, v)]));
@@ -48,10 +87,14 @@ export function createRecognitionStore(rand = Math.random) {
   };
 
   const lit = () => {
-    let out = lightsFor(scn.lights, side);
-    if (shown && t < shown.until) {
-      out = [...out.filter((w) => !shown.drop.includes(w)), ...shown.lights];
-    }
+    if (dark()) return [];
+    let out = t >= onset ? lightsFor(scn.lights, side) : [];
+    if (shown && t < shown.until) out = [...out.filter((w) => !shown.drop.includes(w)), ...shown.lights];
+    done.forEach((d) => (d.effect.lights || []).forEach((l) => {
+      const { w, for: lasts } = typeof l === 'string' ? { w: l } : l;
+      if (lasts && t > d.at + lasts) return;
+      d.sides.forEach((k) => out.push(w.replace('{side}', SIDE[k]).replace('{s}', k)));
+    }));
     return [...new Set(out)];
   };
 
@@ -68,18 +111,47 @@ export function createRecognitionStore(rand = Math.random) {
     timer = setInterval(() => { t += TICK_MS / 1000; publish(); }, TICK_MS);
   };
 
+  // The steps filled, by id: each moves the gauges its text says.
+  const stepped = (ids) => {
+    if (!scn) return;
+    ids.forEach((id) => {
+      const text = TEXT[id];
+      const sides = sidesFor(text, failedSides());
+      effectsFor(text).forEach((effect) => {
+        if (effect.requires && !done.some((d) => d.effect.id === effect.requires)) return;
+        done.push({ at: t, effect, sides });
+      });
+    });
+    publish();
+  };
+
+  const begin = (id, at) => {
+    scn = id ? scenarioById(id) || null : null;
+    side = scn ? (scn.side === 'random' ? (rand() < 0.5 ? 'L' : 'R') : scn.side) : null;
+    t = 0;
+    onset = at;
+    shown = null;
+    done = [];
+    if (scn) start(); else stop();
+    publish();
+  };
+
   return {
     subscribe(l) { listeners.add(l); return () => listeners.delete(l); },
     getSnapshot: () => snapshot,
     // The card opened: its scenario's picture, the failed side drawn afresh.
-    open(id) {
-      scn = id ? scenarioById(id) || null : null;
-      side = scn ? (scn.side === 'random' ? (rand() < 0.5 ? 'L' : 'R') : scn.side) : null;
-      t = 0;
-      shown = null;
-      if (scn) start(); else stop();
+    open(id) { begin(id, 0); },
+    // Play: the same card again from normal flight, the failure at ONSET, on the same side.
+    timing: PLAY,
+    play() {
+      if (!scn) return;
+      const keep = side;
+      begin(scn.id, ONSET);
+      side = keep;
       publish();
     },
+    pause: stop,
+    resume() { if (scn && !timer) start(); },
     // What the student should have named: the failed side.
     answer: () => (scn ? { side, failed: scn.failed } : null),
     // A poster click before the EP is named: the check NATOPS gives for telling the side.
@@ -93,8 +165,8 @@ export function createRecognitionStore(rand = Math.random) {
       return true;
     },
     gate: () => null,
-    fire() {},
-    skip() {},
+    fire(key) { stepped([key.split(/[:#]/)[0]]); },
+    skip(keys) { stepped([...new Set(keys.map((k) => k.split(/[:#]/)[0]))]); },
     toggleClock() {},
     dispose() { stop(); listeners.clear(); },
   };

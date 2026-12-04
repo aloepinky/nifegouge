@@ -1,4 +1,4 @@
-import { EP_CHOICES, FAILURES, lightsFor, PHASES, SCENARIOS, T44C_RECOGNITION } from './t44cRecognition';
+import { EFFECTS, EP_CHOICES, FAILURES, lightsFor, ONSET, PHASES, SCENARIOS, T44C_RECOGNITION } from './t44cRecognition';
 import { createRecognitionStore } from './t44cRecognitionStore';
 import { T44C_LIMITS } from './t44cData';
 import { T44C_POSTER } from './t44cPoster';
@@ -87,5 +87,79 @@ describe('EP recognition store', () => {
     expect(Number(snap(store).readouts.L.qty)).toBeLessThan(960);
     expect(Number(snap(store).readouts.R.qty)).toBe(1000);
     store.dispose();
+  });
+
+  const ids = (scn) => T44C_RECOGNITION.find((c) => c.id === scn).rows.filter((r) => r.id).map((r) => r.id);
+
+  test('play holds normal flight until the onset, then the failure', () => {
+    const store = createRecognitionStore(() => 0.1);
+    store.open('rec-flameout');
+    store.play();
+    jest.advanceTimersByTime((ONSET - 1) * 1000);
+    expect(Number(snap(store).readouts.L.trq)).toBeGreaterThan(1400);
+    jest.advanceTimersByTime(15000);
+    expect(Number(snap(store).readouts.L.trq)).toBeLessThan(50);
+    store.dispose();
+  });
+
+  test('the shutdown steps move the failed engine: feather, then fuel cutoff', () => {
+    const store = createRecognitionStore(() => 0.1);
+    store.open('rec-gov-overspeed');
+    const [, idle, feather] = ids('rec-gov-overspeed');
+    store.skip([idle]);
+    store.skip([feather]);
+    jest.advanceTimersByTime(20000);
+    const { L, R } = snap(store).readouts;
+    expect(Number(L.np)).toBeLessThan(220);
+    expect(Number(L.np)).toBeGreaterThan(180);
+    expect(Number(R.np)).toBe(1900);
+    store.dispose();
+  });
+
+  test('fuel cutoff stops a feathered prop and lights GEN OUT; nothing rises', () => {
+    const store = createRecognitionStore(() => 0.1);
+    store.open('rec-flameout');
+    jest.advanceTimersByTime(20000);
+    const [idle, feather, cutoff] = ids('rec-flameout');
+    store.skip([idle]);
+    jest.advanceTimersByTime(5000);
+    // Power to idle does not raise a flamed-out engine.
+    expect(Number(snap(store).readouts.L.n1)).toBeLessThan(15);
+    store.skip([feather]);
+    store.skip([cutoff]);
+    jest.advanceTimersByTime(30000);
+    expect(snap(store).readouts.L.ff).toBe('0');
+    expect(Number(snap(store).readouts.L.np)).toBeLessThan(5);
+    expect(snap(store).lights).toContain('LH GEN OUT');
+    store.dispose();
+  });
+
+  test('a windmilling airstart relights both engines and Power brings them back', () => {
+    const store = createRecognitionStore();
+    store.open('rec-dual-flameout');
+    jest.advanceTimersByTime(20000);
+    const steps = ids('rec-dual-flameout');
+    steps.slice(0, 6).forEach((id) => store.skip([id]));
+    jest.advanceTimersByTime(20000);
+    expect(Number(snap(store).readouts.R.n1)).toBeGreaterThan(50);
+    store.skip([steps[6]]);
+    jest.advanceTimersByTime(30000);
+    expect(Number(snap(store).readouts.L.trq)).toBeGreaterThan(1400);
+    store.dispose();
+  });
+
+  test('the gang bar puts out every engine gauge and light', () => {
+    const store = createRecognitionStore(() => 0.1);
+    store.open('rec-fire-deck');
+    expect(snap(store).lights.length).toBeGreaterThan(0);
+    store.skip(ids('rec-fire-deck'));
+    expect(snap(store).readouts.L).toEqual({});
+    expect(snap(store).lights).toEqual([]);
+    store.dispose();
+  });
+
+  test('every effect matches a step on some card', () => {
+    const texts = T44C_RECOGNITION.flatMap((c) => c.rows.filter((r) => r.id).map((r) => r.text));
+    EFFECTS.forEach((e) => expect([e.id, texts.some((t) => e.match.test(t))]).toEqual([e.id, true]));
   });
 });

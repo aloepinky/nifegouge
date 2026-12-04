@@ -550,6 +550,11 @@ function Drill({
   // nothing. In Simple Mode there are no gauges to read, so nothing is locked.
   const [unlocked, setUnlocked] = useState(false);
   const locked = recognize && full && !isGameActive && !unlocked;
+  // Play (EP recognition, the user, 2026-12-04): the drill does the EP itself, one step at a
+  // time: the control ringed as Hint rings it, then filled as Skip fills it, the engine told as
+  // a click would tell it. `playing` is { phase: 'lead' | 'ring' | 'fill', paused }; see the
+  // effect after `skip`.
+  const [playing, setPlaying] = useState(null);
   const steps = useMemo(() => ep.rows.filter((r) => r.id), [ep]);
 
   // `engine`: a model of the engines the poster draws live (the T-44C's starts,
@@ -705,10 +710,12 @@ function Drill({
     leftOpen.current = new Set();
     missedRef.current = new Set();
     setUnlocked(false);
+    setPlaying(null);
     setResetKey((k) => k + 1);
   };
 
   const change = (field, value) => {
+    setPlaying(null);
     delete watched.current[field];
     leftOpen.current.delete(field);
     setData((d) => ({ ...d, [field]: value }));
@@ -813,6 +820,7 @@ function Drill({
       if (engine && engine.inspect) engine.inspect(wordings || [action]);
       return;
     }
+    if (playing) return;
     if (abortedBy(wordings || [action])) return;
     let step = nextOpen();
     if (!step) return;
@@ -1099,6 +1107,60 @@ function Drill({
     check(next);
   };
 
+  // Play: clear the card, open it, start the engine's picture from normal, then walk the steps.
+  // Each phase's timer is set by the effect below, so each tick acts on the current render's
+  // `nextOpen` and `skip`, never a stale one.
+  const timing = (engine && engine.timing) || { lead: 3000, ring: 1200, gap: 2600 };
+  const playEp = () => {
+    const next = { ...data };
+    for (const f of fields) delete next[f];
+    setData(next);
+    setResults({});
+    setShown([]);
+    setOpenNWC(null);
+    parts.current = {};
+    watched.current = {};
+    misses.current = 0;
+    leftOpen.current = new Set();
+    missedRef.current = new Set();
+    setUnlocked(true);
+    if (engine && engine.play) engine.play();
+    setPlaying({ phase: 'lead', paused: false });
+  };
+  const pauseEp = () => {
+    if (engine && engine.pause) engine.pause();
+    setPlaying((p) => (p ? { ...p, paused: true } : p));
+  };
+  const resumeEp = () => {
+    if (engine && engine.resume) engine.resume();
+    setPlaying((p) => (p ? { ...p, paused: false } : p));
+  };
+  useEffect(() => {
+    if (!playing || playing.paused) return undefined;
+    const after = (ms, phase) => setTimeout(() => setPlaying((p) => (p && !p.paused ? { ...p, phase } : p)), ms);
+    if (playing.phase === 'lead') {
+      const id = after(timing.lead, 'ring');
+      return () => clearTimeout(id);
+    }
+    if (playing.phase === 'ring') {
+      const open = nextOpen();
+      if (!open) {
+        setHint(null);
+        setPlaying(null);
+        return undefined;
+      }
+      const text = hintFor(open);
+      aim(text);
+      setHint(text);
+      const id = after(timing.ring, 'fill');
+      return () => clearTimeout(id);
+    }
+    skip();
+    const id = after(Math.max(0, timing.gap - timing.ring), 'ring');
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing]);
+
   const reset = () => {
     // Reset on a procedure a start sent the student to (Abnormal Start) goes back to that
     // start, from its beginning, and the detour is gone (the user, 2026-11-14).
@@ -1130,6 +1192,7 @@ function Drill({
     leftOpen.current = new Set();
     missedRef.current = new Set();
     setUnlocked(false);
+    setPlaying(null);
     setResetKey((k) => k + 1);
     // Abnormal Start from the EP list stays an EP (see `viaAbort`).
     const solo = engine && engine.follows && engine.follows(ep.id) && !detour && viaAbort.current !== ep.id;
@@ -1204,7 +1267,9 @@ function Drill({
     hasEp: (id) => eps.some((e) => e.id === id) || detours.some((d) => d.id === id),
     epId: ep.id,
     // EP recognition: whether the card is still locked, and the slot's way to open it.
-    locked, unlock: () => setUnlocked(true) };
+    locked, unlock: () => setUnlocked(true),
+    // Play: the drill does the card itself (see `playEp`).
+    play: playEp, pause: pauseEp, resume: resumeEp, playing: playing ? (playing.paused ? 'paused' : 'on') : null };
 
   // The NWC affordance: a step or a title only grows one when the publication prints something
   // against it, so its presence is itself information.

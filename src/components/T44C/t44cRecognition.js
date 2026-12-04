@@ -39,6 +39,78 @@ export const PHASES = {
 // sim numbers: oil pressure is the engine model's at that N1 (t44cEngine.js OIL).
 export const FLAMEOUT = { trq: 0, np: 1200, itt: 250, n1: 12, ff: 0, oilP: 13, gen: 0 };
 
+// Play (the user, 2026-12-04: "press play on an EP and see what happens"): the gauges read
+// normal for ONSET seconds, then the failure begins; the first step comes `lead` ms after Play,
+// its control ringed for `ring` ms before it is filled, a step every `gap` ms.
+export const ONSET = 3;
+export const PLAY = { lead: 8000, ring: 1200, gap: 2600 };
+
+// What a step does to the gauges while Play runs, matched on the step's text. A step naming
+// plural levers moves both engines, any other the failed one(s). `down` only ever lowers a
+// gauge (power to idle does not raise a flamed-out engine); `up` only ever raises one. `tau` is
+// how fast it eases there, in seconds. `after` sets more once an earlier effect has run on that
+// engine; `requires` skips the effect unless one has. `lights` come on with it (`for` seconds
+// if given); `dark` puts out every gauge and light. ESTIMATE marks a figure no publication or
+// clip gives, for the user to correct.
+export const EFFECTS = [
+  {
+    // N1 71.5 percent is the engine model's HIGH IDLE (t44cEngine.js IDLE). ESTIMATE: torque,
+    // ITT and fuel flow at flight idle.
+    id: 'idle', match: /^Power Levers?\b.* - IDLE$/i, down: true, tau: 1.5,
+    set: { trq: 150, itt: 600, n1: 71.5, ff: 160 },
+  },
+  {
+    // NATOPS §15.14.1 note: "A fully feathered prop will still be turning at approximately 200
+    // rpm with the engine running."
+    id: 'feather', match: /^Prop Levers?\b.* - FEATHER$/i, down: true, tau: 2.5,
+    set: { np: 200, trq: 0 },
+  },
+  {
+    // The engine model's stopped engine: no fuel flow, oil pressure 4 psi (t44cEngine.js OIL),
+    // and a feathered prop stops. ESTIMATE: ITT cooling to 30 °C over about half a minute, and
+    // GEN OUT lighting as the generator drops off line.
+    id: 'cutoff', match: /^Condition Levers?\b.* - FUEL CUTOFF/i, down: true, tau: 3,
+    set: { ff: 0, n1: 0, itt: 30, oilP: 4, gen: 0, trq: 0 },
+    after: { feather: { np: 0 } },
+    lights: ['{side} GEN OUT'],
+  },
+  // The memory items it opens with, in order.
+  { id: 'esc', match: /^Emergency Shutdown Checklist - Execute$/i, then: ['idle', 'feather', 'cutoff'] },
+  {
+    // ESTIMATE: the AUTO IGNITION ARMED light, lit with the switch armed and torque low.
+    id: 'autoign', match: /^Autoignition - ARMED$/i, lights: ['{side} AUTO IGNITION ARMED'],
+  },
+  {
+    // ESTIMATE: a windmilling prop's rpm with its lever full forward.
+    id: 'fullfwd', match: /^Prop Levers?\b.* - Full Forward$/i, up: true, tau: 2, set: { np: 1500 },
+  },
+  {
+    // A relight to the engine model's LOW IDLE (t44cEngine.js RUN, 52.0 percent), the igniters'
+    // IGN IND light on for the light-off.
+    id: 'lowidle', match: /^Condition Levers?\b.* - LOW IDLE$/i, up: true, tau: 3,
+    set: { n1: 52.0, itt: 630, ff: 104, oilP: 99, trq: 108 },
+    lights: [{ w: '{side} IGN IND', for: 4 }],
+  },
+  {
+    // After a relight, the engine back to the phase's figures (the user's baseline).
+    id: 'power', match: /^Power - As Required$/i, requires: 'lowidle', tau: 3, set: 'baseline',
+  },
+  {
+    // NATOPS §15.7: "With the gangbar off all engine gauges will not be available."
+    id: 'gangbar', match: /^Gang Bar - OFF$/i, dark: true,
+  },
+];
+
+export const effectById = (id) => EFFECTS.find((e) => e.id === id);
+// The effects a step's text sets off, a `then` list opened out.
+export const effectsFor = (text) => {
+  const e = EFFECTS.find((x) => x.match.test(text || ''));
+  if (!e) return [];
+  return e.then ? e.then.map(effectById) : [e];
+};
+// Which engines a step moves: both for plural levers, else the failed one(s).
+export const sidesFor = (text, failed) => (/\bLevers\b/i.test(text || '') ? ['L', 'R'] : failed);
+
 // The gauges that wander a little in normal flight ("hover", the user), and by how much.
 export const HOVER = { trq: 8, itt: 3, n1: 0.2, ff: 3 };
 

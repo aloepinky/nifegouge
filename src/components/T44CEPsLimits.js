@@ -159,7 +159,22 @@ function StartControls({ engine, reset, epId, engineNote, discrepancy }) {
 // changed. Right, or All Answers, opens the card and shows NATOPS's systems sentence for it.
 const FAILURE_LIST = Object.entries(FAILURES).map(([id, f]) => ({ id, label: f.label }));
 
-function RecognitionPick({ engine, epId, locked, unlock }) {
+// Reveal and Play (the user, 2026-12-04: seeing what an EP looks like matters more than
+// clicking it): Reveal fills the picks with the answer and opens the card; Play does that and
+// then runs the EP on the poster (EPDrill `play`), with Pause, Resume and Restart.
+function PlayControls({ playing, play, pause, resume }) {
+  return (
+    <>
+      {playing === 'on' && <button type="button" onClick={pause}>Pause</button>}
+      {playing === 'paused' && <button type="button" onClick={resume}>Resume</button>}
+      <button type="button" onClick={play} title="Run the failure and the EP from normal flight">
+        {playing ? 'Restart' : 'Play'}
+      </button>
+    </>
+  );
+}
+
+function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, resume }) {
   const [pick, setPick] = useState({ failed: '', side: '', ep: '' });
   const [marks, setMarks] = useState({});
   const [first, setFirst] = useState(null);
@@ -183,6 +198,14 @@ function RecognitionPick({ engine, epId, locked, unlock }) {
     if (right) unlock();
   };
   const cls = (k) => `t44c-rec-pick${marks[k] ? ` ${marks[k]}-answer` : ''}`;
+  const fillAnswer = () => {
+    const t = truth();
+    setPick({ failed: t.failed[0], side: t.side, ep: t.ep });
+    setMarks({});
+  };
+  const reveal = () => { fillAnswer(); unlock(); };
+  const playIt = () => { fillAnswer(); play(); };
+  const controls = <PlayControls playing={playing} play={playIt} pause={pause} resume={resume} />;
   if (!locked) {
     const t = truth();
     const failure = FAILURES[t.failed.includes(pick.failed) ? pick.failed : t.failed[0]];
@@ -194,6 +217,7 @@ function RecognitionPick({ engine, epId, locked, unlock }) {
           {first !== null && <span className={first ? 't44c-rec-first--right' : 't44c-rec-first--wrong'}>{first ? ' Right first time.' : ' Not right first time.'}</span>}
         </p>
         {failure && <p className="t44c-rec-why">{failure.why} <span className="t44c-rec-ref">{failure.ref}</span></p>}
+        <div className="t44c-rec-row">{controls}</div>
       </div>
     );
   }
@@ -215,6 +239,8 @@ function RecognitionPick({ engine, epId, locked, unlock }) {
         </select>
         <button type="button" onClick={check} disabled={!pick.failed || !pick.side || !pick.ep}
           title={!pick.failed || !pick.side || !pick.ep ? 'Pick all three first' : undefined}>Check</button>
+        <button type="button" onClick={reveal} title="Show what failed and the EP">Reveal</button>
+        {controls}
       </div>
     </div>
   );
