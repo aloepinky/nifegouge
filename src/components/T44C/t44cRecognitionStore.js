@@ -1,5 +1,5 @@
 import {
-  effectsFor, fmt, HOVER, RED_LIGHT, SECURED, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
+  effectsFor, fmt, GEN_OFF_N1, HOVER, RED_LIGHT, SECURED, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
 } from './t44cRecognition';
 
 // EP recognition's gauges (t44cRecognition.js) for the poster, with the engine store's face
@@ -47,7 +47,7 @@ export function createRecognitionStore(rand = Math.random) {
   const failure = (k, i, g, at) => {
     const base = baseOf(k);
     let v = base[g];
-    if (g in HOVER && k !== securedSide()) v += HOVER[g] * Math.sin(at * 0.7 + i * 2.1 + g.length);
+    if (g in HOVER && k !== securedSide() && !PHASES[scn.phase].steady) v += HOVER[g] * Math.sin(at * 0.7 + i * 2.1 + g.length);
     const tf = at - onset;
     if (tf < 0 || !failedSides().includes(k)) return v;
     const to = scn.engine ? scn.engine(base) : {};
@@ -84,6 +84,8 @@ export function createRecognitionStore(rand = Math.random) {
   };
 
   const dark = () => done.some((d) => d.effect.dark);
+  // A generator off line: its engine's N1 below GEN_OFF_N1.
+  const genOff = (k) => valueAt(k, SIDES.indexOf(k), 'n1', t, done.length) < GEN_OFF_N1;
 
   const gauges = () => {
     if (dark()) return { L: {}, R: {}, B: {}, S: { oxygen: fmt('oxygen', SYSTEM.S.oxygen) } };
@@ -91,9 +93,13 @@ export function createRecognitionStore(rand = Math.random) {
     SIDES.forEach((k, i) => {
       const gs = Object.keys(PHASES[scn.phase].engine);
       out[k] = Object.fromEntries(gs.map((g) => [g, fmt(g, valueAt(k, i, g, t, done.length))]));
+      if (genOff(k)) out[k].gen = fmt('gen', 0);
     });
-    // The battery and bleed-air gauges, eased to a scenario's `system` figures once it fails.
-    Object.entries(SYSTEM).forEach(([k, gs]) => {
+    // The battery and bleed-air gauges (the stage's own where it has them), eased to a
+    // scenario's `system` figures once it fails.
+    const system = Object.fromEntries(Object.entries(SYSTEM)
+      .map(([k, gs]) => [k, { ...gs, ...((PHASES[scn.phase].system || {})[k] || {}) }]));
+    Object.entries(system).forEach(([k, gs]) => {
       const to = (failing() && scn.system && scn.system[k]) || {};
       out[k] = Object.fromEntries(Object.entries(gs).map(([g, v]) => [g, fmt(g, g in to ? ease(v, to[g], t - onset) : v)]));
     });
@@ -104,7 +110,7 @@ export function createRecognitionStore(rand = Math.random) {
     if (dark()) return [];
     let out = failing() ? lightsFor(scn.lights, side) : [];
     if (scn.brief && failing() && t < onset + scn.brief.for) out.push(...lightsFor(scn.brief.lights, side));
-    if (securedSide()) out.push(`${SIDE[securedSide()]} GEN OUT`);
+    SIDES.forEach((k) => { if (genOff(k)) out.push(`${SIDE[k]} GEN OUT`); });
     if (shown && t < shown.until) out = [...out.filter((w) => !shown.drop.includes(w)), ...shown.lights];
     done.forEach((d) => (d.effect.lights || []).forEach((l) => {
       const { w, for: lasts } = typeof l === 'string' ? { w: l } : l;

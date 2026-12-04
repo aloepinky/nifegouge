@@ -1585,7 +1585,9 @@ function Drill({
                   onClose={() => setOpenAction(null)} />
               )}
             </div>
-            {showTools && (
+            {/* EP recognition moves between cards with its own Random EP and Stage (the user,
+                2026-12-04), so it has no Previous/Next and no order. */}
+            {showTools && !recognize && (
               <div className="navigation-buttons">
                 <button type="button" onClick={() => go(detour ? pos : pos - 1)} disabled={!detour && pos === 0}>Previous</button>
                 <span className="epl-counter" ref={listRef}>
@@ -1613,7 +1615,7 @@ function Drill({
                 this row does not move as you page between a four-step EP and an eleven-step
                 one. */}
             <div className="button-row epl-controls" style={{ justifyContent: 'center', marginTop: 0 }}>
-              {showTools && (
+              {showTools && !recognize && (
                 <button type="button" style={{ minWidth: '147px' }} onClick={toggleOrder}>
                   {random ? 'Random' : 'Sequential'} Order
                 </button>

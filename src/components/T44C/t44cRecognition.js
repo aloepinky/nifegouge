@@ -24,8 +24,12 @@ export const SYSTEM = { B: { volts: 28.2, amps: 0, prop: 0 }, S: { suction: 5.9,
 // Max power on the takeoff roll and climb: props at 2200, 1315 ft-lbs (maximum continuous at
 // 2200 on the limits sheet).
 const TAKEOFF = { ...ENGINE, trq: 1315, np: 2200, ff: 400 };
-// On deck at LOW IDLE: the engine model's settled low idle (t44cEngine.js RUN, 52.0 percent).
-const DECK = { ...ENGINE, trq: 108, np: 973, itt: 630, n1: 52.0, ff: 104, oilT: 62, oilP: 99 };
+// On deck, everything at idle (the user, 2026-12-04): the engine model's Engine Runup as it
+// opens, settled at LOW IDLE (t44cEngine.js initial('runup')): oil temperature and pressure the
+// middle of its two engines' 51 and 59 °C and 96 and 94 psi; suction and pneumatic pressure at
+// that N1.
+const DECK = { ...ENGINE, trq: 108, np: 973, itt: 640, n1: 52.0, ff: 106, oilT: 55, oilP: 95 };
+const DECK_SYSTEM = { S: { suction: 4.3, pneumatic: 6.2 } };
 
 // Single-engine cruise (the user, 2026-12-04: a stage to test the current limiters from): one
 // engine secured by the Emergency Shutdown Checklist, its GEN OUT lit, the other at the cruise
@@ -37,7 +41,8 @@ export const SECURED = { trq: 0, np: 0, itt: 30, n1: 0, ff: 0, oilT: 30, oilP: 4
 export const PHASES = {
   cruise: { label: 'Cruise', engine: ENGINE },
   se: { label: 'Single-engine cruise', engine: { ...ENGINE, gen: 0.46 }, singleEngine: true },
-  deck: { label: 'On deck', engine: DECK },
+  // `steady`: no wander on the gauges, as the runup reads at low idle.
+  deck: { label: 'On deck', engine: DECK, system: DECK_SYSTEM, steady: true },
   roll: { label: 'Takeoff roll', engine: TAKEOFF },
   climb: { label: 'After takeoff, landing gear down', engine: TAKEOFF },
 };
@@ -46,6 +51,11 @@ export const PHASES = {
 // FAULT WARNING flashing, and pressing its face resets it (NATOPS §2.2.1, §2.4.3, §2.5, §2.9.5, Figure
 // 12.2-1: "Light must be reset (press face) to extinguish"); one coming on again flashes it again.
 export const RED_LIGHT = /(WHEELS UP|GEN OUT|FUEL PRESSURE|NO FUEL TRANSFER|CABIN DOOR OPEN|BAGGAGE DOOR OPEN| FIRE$|CHIP DETECT|STALL WARNING)/;
+
+// A generator drops off line, its GEN OUT lit and its load 0, once its engine's N1 is below
+// this (the user, 2026-12-04; NATOPS §2.10.4 gives the reverse-current and undervoltage trips,
+// no N1).
+export const GEN_OFF_N1 = 40;
 
 // A flamed-out engine's gauges fall to these (NATOPS §15.1: "a drop in ITT, torque, and turbine
 // rpm"). No publication gives the windmilling figures; these are placeholders until the user's
@@ -80,12 +90,11 @@ export const EFFECTS = [
   },
   {
     // The engine model's stopped engine: no fuel flow, oil pressure 4 psi (t44cEngine.js OIL),
-    // and a feathered prop stops. ESTIMATE: ITT cooling to 30 °C over about half a minute, and
-    // GEN OUT lighting as the generator drops off line.
+    // and a feathered prop stops. ESTIMATE: ITT cooling to 30 °C over about half a minute. GEN
+    // OUT comes on with N1 below GEN_OFF_N1.
     id: 'cutoff', match: /^Condition Levers?\b.* - FUEL CUTOFF/i, down: true, tau: 3,
     set: { ff: 0, n1: 0, itt: 30, oilP: 4, gen: 0, trq: 0 },
     after: { feather: { np: 0 } },
-    lights: ['{side} GEN OUT'],
   },
   // The memory items it opens with, in order.
   { id: 'esc', match: /^Emergency Shutdown Checklist - Execute$/i, then: ['idle', 'feather', 'cutoff'] },

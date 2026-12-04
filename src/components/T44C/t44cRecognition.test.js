@@ -226,4 +226,30 @@ describe('EP recognition store', () => {
     expect(rows('rec-boost-cruise').every((r) => r.shown)).toBe(true);
     expect(rows('rec-flameout-cruise').every((r) => r.critical && !r.shown)).toBe(true);
   });
+
+  test('a flamed-out engine drops its generator below 40 percent N1, and FAULT WARNING flashes', () => {
+    const store = createRecognitionStore(() => 0.1);
+    store.open('rec-flameout-cruise');
+    jest.advanceTimersByTime(ONSET * 1000);
+    expect(snap(store).lights).toEqual([]);
+    let seen = null;
+    for (let i = 0; i < 80 && !seen; i += 1) {
+      jest.advanceTimersByTime(250);
+      if (snap(store).lights.includes('LH GEN OUT')) seen = Number(snap(store).readouts.L.n1);
+    }
+    expect(seen).toBeLessThan(40);
+    expect(seen).toBeGreaterThan(30);
+    expect(snap(store).readouts.L.gen).toBe('0.00');
+    expect(snap(store).blinking).toEqual(['FAULT WARNING']);
+    store.dispose();
+  });
+
+  test('on deck everything reads the runup low idle', () => {
+    const store = createRecognitionStore(() => 0.1);
+    store.open('rec-fire-deck');
+    const { L, S } = snap(store).readouts;
+    expect(L).toMatchObject({ trq: '108', np: '973', n1: '52.0', gen: '0.23' });
+    expect(S).toMatchObject({ suction: '4.3', pneumatic: '6.2' });
+    store.dispose();
+  });
 });
