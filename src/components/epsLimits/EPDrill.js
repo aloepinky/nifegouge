@@ -727,6 +727,8 @@ function Drill({
   const check = (current = data) => {
     const out = {};
     for (const f of fields) out[f] = gradeAnswer(current[f], answers[f]);
+    // A `shown` step not yet done is printed, not asked, so it is not marked wrong.
+    for (const st of steps) if (st.shown && !current[st.id]) delete out[st.id];
     // A step left yellow is still only part done, whatever its box holds.
     for (const f of leftOpen.current) if (out[f] !== 'correct') out[f] = 'partial';
     setResults(out);
@@ -1319,11 +1321,11 @@ function Drill({
           if (row.decision) return <div key={i} className="epl-decision">{row.decision}</div>;
           if (row.note) return <div key={i} className="epl-note">{row.note}</div>;
           if (counts(row)) k += 1;
-          if (read) {
+          if (read || row.shown) {
             return (
               <div key={row.id} className="epl-step epl-step--read">
                 <span className="epl-num">{stepLabel(row, k)}</span>
-                <span className="epl-read"><ReadLine row={row} /></span>
+                <span className="epl-read">{row.shown ? row.text : <ReadLine row={row} />}</span>
                 {row.who && <span className="epl-who">{row.who}</span>}
               </div>
             );
@@ -1436,6 +1438,17 @@ function Drill({
               <span className="epl-num">{label}</span>
               <span className={`epl-read ${readMark(row.id)}`}><ReadLine row={row} /></span>
               {row.who && <span className="epl-who">{row.who}</span>}
+            </div>
+          );
+        }
+        // `shown`: a step printed on the card rather than recalled (EP recognition's steps that
+        // are not memory items, the user, 2026-12-04); a click or Skip still marks it done.
+        if (row.shown) {
+          return (
+            <div key={row.id} className="epl-step epl-step--read">
+              <span className="epl-num">{stepLabel(row, n)}</span>
+              <span className={`epl-read ${readMark(row.id)}`}>{row.text}</span>
+              {nwcButton(row.id)}
             </div>
           );
         }

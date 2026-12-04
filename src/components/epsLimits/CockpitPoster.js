@@ -182,6 +182,12 @@ function EngineLayer({ engine, region, alias, view }) {
           </span>
         );
       })}
+      {/* A display the model has put out (EP recognition's failed current limiter): a region's
+          `screens`, by name. */}
+      {(region.screens || []).filter((sc) => (snap.screens || []).includes(sc.id)).map(({ id, box: [l, t, w, h] }) => (
+        <span key={id} aria-hidden="true" className="epl-screen-off"
+          style={{ left: `${l * 100}%`, top: `${t * 100}%`, width: `${w * 100}%`, height: `${h * 100}%` }} />
+      ))}
       {region.stopwatch && snap.stopwatch && <Stopwatch box={region.stopwatch} watch={snap.stopwatch} limit={snap.starterLimit} view={view} />}
       {/* The lamp test: every cell of the panel (a region's `lampTest` boxes), but a dead bulb. */}
       {region.lampTest && snap.lampTest && region.lampTest.map(([l, t, w, h], i) => (i === snap.lampTest.dark ? null : (

@@ -27,8 +27,16 @@ const TAKEOFF = { ...ENGINE, trq: 1315, np: 2200, ff: 400 };
 // On deck at LOW IDLE: the engine model's settled low idle (t44cEngine.js RUN, 52.0 percent).
 const DECK = { ...ENGINE, trq: 108, np: 973, itt: 630, n1: 52.0, ff: 104, oilT: 62, oilP: 99 };
 
+// Single-engine cruise (the user, 2026-12-04: a stage to test the current limiters from): one
+// engine secured by the Emergency Shutdown Checklist, its GEN OUT lit, the other at the cruise
+// figures carrying both generators' load. Which engine is secured is `secured` on the scenario.
+// ESTIMATE: the secured engine's ITT and oil temperature cooled to 30 °C, the lone generator's
+// 0.46 (the two loads of 0.23 on one).
+export const SECURED = { trq: 0, np: 0, itt: 30, n1: 0, ff: 0, oilT: 30, oilP: 4, gen: 0 };
+
 export const PHASES = {
   cruise: { label: 'Cruise', engine: ENGINE },
+  se: { label: 'Single-engine cruise', engine: { ...ENGINE, gen: 0.46 }, singleEngine: true },
   deck: { label: 'On deck', engine: DECK },
   roll: { label: 'Takeoff roll', engine: TAKEOFF },
   climb: { label: 'After takeoff, landing gear down', engine: TAKEOFF },
@@ -120,6 +128,7 @@ export const fmt = (gauge, v) => {
     return Math.max(0, v).toFixed(1);
   }
   if (gauge === 'gen') return Math.max(0, v).toFixed(2);
+  if (gauge === 'amps') return String(Math.round(v)); // a discharge reads below zero
   return String(Math.max(0, Math.round(v)));
 };
 
@@ -179,6 +188,14 @@ export const FAILURES = {
   },
 };
 
+// What failed in each current limiter case is the current limiter, side given; NATOPS's
+// sentence for each case is the scenario's own `why`.
+FAILURES.limiter = {
+  label: 'Current limiter',
+  why: 'Battery life will be affected by current limiter status.',
+  ref: 'NATOPS §15.13.1',
+};
+
 export const SIDES = [{ id: 'L', label: 'Left' }, { id: 'R', label: 'Right' }, { id: 'B', label: 'Both' }];
 
 // The procedures not already on the EPs sheet (T44C_EPS), each as its publication prints it.
@@ -187,6 +204,18 @@ export const SIDES = [{ id: 'L', label: 'Left' }, { id: 'R', label: 'Right' }, {
 const s = (id, num, action, value = '', more = {}) => ({ id, num, text: value ? `${action} - ${value}` : action, ...more });
 
 const FOLLOW_ON = [
+  {
+    // NATOPS §15.13.1, from step 4: with the engine secured there is no generator to reset.
+    // Its three possibilities, b and c, are the two cases the single-engine cruise shows.
+    id: 'generator-failure',
+    title: 'Generator Failure',
+    rows: [
+      s('gf4', 4, 'Operating generator', 'Ensure load below 1.0'),
+      s('gf5', 5, 'Current limiter (battery ammeter)', 'Check for indication of discharging battery'),
+      { note: 'If a PFD has failed, the same-side current limiter has failed and the operating generator continues to power the battery bus. The battery should not discharge.', branch: 'same' },
+      { note: 'If the battery ammeter shows a discharge, the opposite-side current limiter has failed. The battery is powering the buses and equipment on the inoperative generator’s side. This case requires prompt action to avoid draining the main battery.', branch: 'opposite' },
+    ],
+  },
   {
     // NATOPS Checklist 01-T44AAC-1C, p. 2; NATOPS §15.9.1.
     id: 'chip-detector',
@@ -318,6 +347,25 @@ export const FAILURE_SCENARIOS = [
     stages: { cruise: { ep: 'transfer-pump-failure', branch: 'wing' } },
   },
   {
+    // Single-engine cruise, the current limiter on the secured engine's side failed (NATOPS
+    // §15.13.1 b and Figure 15.13-1): that side's PFD and fuel quantity indicator are lost
+    // ("LH fuel will indicate 0 lbs"); the battery does not discharge.
+    id: 'limiter-same', side: 'random', secured: 'same', failed: ['limiter'], tau: 0.3,
+    engine: () => ({ qty: 0 }), screens: ['{side} PFD'],
+    why: 'If a PFD has failed, the same-side current limiter has failed and the operating generator continues to power the battery bus. The battery should not discharge.',
+    stages: { se: { ep: 'generator-failure', branch: 'same' } },
+  },
+  {
+    // The current limiter on the operating engine's side failed (NATOPS §15.13.1 c): the battery
+    // ammeter shows a discharge: the engine model's battery carrying the buses (t44cEngine.js
+    // ELEC.battery, 23.7 V and 22 A out). ESTIMATE: the operating generator's load falling to its
+    // own side's 0.25.
+    id: 'limiter-opposite', side: 'random', secured: 'opposite', failed: ['limiter'],
+    engine: () => ({ gen: 0.25 }), system: { B: { amps: -22, volts: 23.7 } },
+    why: 'If the battery ammeter shows a discharge, the opposite-side current limiter has failed. The battery is powering the buses and equipment on the inoperative generator’s side.',
+    stages: { se: { ep: 'generator-failure', branch: 'opposite' } },
+  },
+  {
     // "A rapid drop in fuel quantity" (NATOPS §15.11): 5 lb a second, the site's figure.
     id: 'leak', side: 'random', dropping: { gauge: 'qty', rate: 5 }, failed: ['leak'],
     stages: { cruise: { ep: 'fuel-leaks' }, climb: { ep: 'fuel-leaks' } },
@@ -342,7 +390,9 @@ export const cardOf = (scn) => {
     id: scn.id,
     title: ep.title,
     list: PHASES[scn.phase].label,
-    rows: ep.rows.filter((r) => keep(scn, r)).map(({ branch, ...r }) => (r.id ? { ...r, id: `${scn.id}-${r.id}` } : r)),
+    // A step that is not a memory item is shown, not typed (the user, 2026-12-04).
+    rows: ep.rows.filter((r) => keep(scn, r))
+      .map(({ branch, ...r }) => (r.id ? { ...r, id: `${scn.id}-${r.id}`, ...(r.critical ? {} : { shown: true }) } : r)),
   };
 };
 

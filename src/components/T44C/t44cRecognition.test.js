@@ -186,4 +186,36 @@ describe('EP recognition store', () => {
     const texts = T44C_RECOGNITION.flatMap((c) => c.rows.filter((r) => r.id).map((r) => r.text));
     EFFECTS.forEach((e) => expect([e.id, texts.some((t) => e.match.test(t))]).toEqual([e.id, true]));
   });
+
+  test('single-engine cruise: the secured engine is out, its GEN OUT lit, from the start', () => {
+    const store = createRecognitionStore(() => 0.1);
+    store.open('rec-limiter-opposite-se');
+    // L failed limiter, opposite side: the right engine is the secured one.
+    expect(snap(store).readouts.R.trq).toBe('0');
+    expect(snap(store).readouts.R.ff).toBe('0');
+    expect(snap(store).lights).toEqual(['RH GEN OUT']);
+    expect(Number(snap(store).readouts.B.amps)).toBe(0);
+    jest.advanceTimersByTime((ONSET + 15) * 1000);
+    expect(Number(snap(store).readouts.B.amps)).toBeLessThan(-20);
+    expect(snap(store).screens).toEqual([]);
+    store.dispose();
+  });
+
+  test('a same-side current limiter puts out that PFD and fuel quantity', () => {
+    const store = createRecognitionStore(() => 0.9);
+    store.open('rec-limiter-same-se');
+    expect(snap(store).readouts.R.qty).toBe('1000');
+    jest.advanceTimersByTime((ONSET + 5) * 1000);
+    expect(snap(store).readouts.R.qty).toBe('0');
+    expect(snap(store).screens).toEqual(['RH PFD']);
+    expect(snap(store).lights).toEqual(['RH GEN OUT']);
+    expect(store.answer()).toEqual({ side: 'R', failed: ['limiter'] });
+    store.dispose();
+  });
+
+  test('steps that are not memory items are shown; memory items are typed', () => {
+    const rows = (id) => T44C_RECOGNITION.find((c) => c.id === id).rows.filter((r) => r.id);
+    expect(rows('rec-boost-cruise').every((r) => r.shown)).toBe(true);
+    expect(rows('rec-flameout-cruise').every((r) => r.critical && !r.shown)).toBe(true);
+  });
 });

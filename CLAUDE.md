@@ -863,8 +863,12 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   N1 100.8, FF 390, oil 55 °C / 99 psi, 1000 lb a side); `FLAMEOUT`'s windmilling figures are
   placeholders awaiting the user's sim numbers. Not in Game Mode. Cards are failure × stage
   (`FAILURE_SCENARIOS[].stages`, `rec-<failure>-<stage>`, only where NATOPS gives that stage's
-  EP); the **Stage** selector (remembered, `t44cRecognitionStage`) and **Random EP** (a fresh
-  card, never the one showing) sit over the picks. Every failure starts normal and eases in after
+  EP). Layout (the user): Random EP alone (any stage, a card never the one showing); Stage,
+  Failure?, Side?; EP?; Check, Reveal, Play. Stage shows the card's own stage. Steps that are not
+  memory items are `shown` (printed, EPDrill; a click or Skip still marks them). **Single-engine
+  cruise** (`se`): one engine secured (`SECURED`, GEN OUT lit) for the current limiter cases of
+  NATOPS §15.13.1 b and c (same side: that PFD dark, a region's `screens`, and fuel quantity 0;
+  opposite: battery discharging), EP Generator Failure from step 4. Every failure starts normal and eases in after
   `ONSET`, on opening as on Play (the user). **Reveal** fills the answer;
   **Play** (the user: seeing an EP matters more than clicking it) runs normal flight for `ONSET`,
   the failure, then each step (EPDrill `playEp`: Hint's ring, then Skip's fill, `PLAY` timings),

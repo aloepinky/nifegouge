@@ -1,5 +1,5 @@
 import {
-  effectsFor, fmt, HOVER, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
+  effectsFor, fmt, HOVER, SECURED, lightsFor, ONSET, PHASES, PLAY, scenarioById, sidesFor, SYSTEM, T44C_RECOGNITION,
 } from './t44cRecognition';
 
 // EP recognition's gauges (t44cRecognition.js) for the poster, with the engine store's face
@@ -28,16 +28,27 @@ export function createRecognitionStore(rand = Math.random) {
   let snapshot = { active: false };
   const listeners = new Set();
   const failedSides = () => (side === 'B' ? SIDES : [side]);
+  // Single-engine cruise: the secured engine, the failed side's or the other one.
+  const securedSide = () => {
+    if (!scn || !PHASES[scn.phase].singleEngine) return null;
+    return scn.secured === 'opposite' ? (side === 'L' ? 'R' : 'L') : side;
+  };
+  const baseOf = (k) => {
+    const base = PHASES[scn.phase].engine;
+    return k === securedSide() ? { ...base, ...SECURED } : base;
+  };
+  const failing = () => t >= onset;
+  const ease = (from, to, tf) => to + (from - to) * Math.exp(-tf / (scn.tau || EASE_TAU));
 
   // The failure on its own, before any step.
   const failure = (k, i, g, at) => {
-    const base = PHASES[scn.phase].engine;
+    const base = baseOf(k);
     let v = base[g];
-    if (g in HOVER) v += HOVER[g] * Math.sin(at * 0.7 + i * 2.1 + g.length);
+    if (g in HOVER && k !== securedSide()) v += HOVER[g] * Math.sin(at * 0.7 + i * 2.1 + g.length);
     const tf = at - onset;
     if (tf < 0 || !failedSides().includes(k)) return v;
     const to = scn.engine ? scn.engine(base) : {};
-    if (g in to) v = to[g] + (v - to[g]) * Math.exp(-tf / (scn.tau || EASE_TAU));
+    if (g in to) v = ease(v, to[g], tf);
     if (scn.fluctuate && scn.fluctuate.gauge === g) {
       const { low, high } = scn.fluctuate;
       v = low + (high - low) * (0.5 + 0.5 * Math.sin(tf * 2.3) * Math.cos(tf * 0.9));
@@ -49,7 +60,7 @@ export function createRecognitionStore(rand = Math.random) {
   // A step's figure for one gauge, or undefined where it sets none.
   const targetOf = (d, k, g) => {
     const e = d.effect;
-    if (e.set === 'baseline') return PHASES[scn.phase].engine[g];
+    if (e.set === 'baseline') return baseOf(k)[g];
     let v = e.set && e.set[g];
     const before = done.slice(0, done.indexOf(d)).filter((x) => x.sides.includes(k)).map((x) => x.effect.id);
     Object.entries(e.after || {}).forEach(([id, more]) => { if (before.includes(id) && g in more) v = more[g]; });
@@ -78,15 +89,18 @@ export function createRecognitionStore(rand = Math.random) {
       const gs = Object.keys(PHASES[scn.phase].engine);
       out[k] = Object.fromEntries(gs.map((g) => [g, fmt(g, valueAt(k, i, g, t, done.length))]));
     });
+    // The battery and bleed-air gauges, eased to a scenario's `system` figures once it fails.
     Object.entries(SYSTEM).forEach(([k, gs]) => {
-      out[k] = Object.fromEntries(Object.entries(gs).map(([g, v]) => [g, fmt(g, v)]));
+      const to = (failing() && scn.system && scn.system[k]) || {};
+      out[k] = Object.fromEntries(Object.entries(gs).map(([g, v]) => [g, fmt(g, g in to ? ease(v, to[g], t - onset) : v)]));
     });
     return out;
   };
 
   const lit = () => {
     if (dark()) return [];
-    let out = t >= onset ? lightsFor(scn.lights, side) : [];
+    let out = failing() ? lightsFor(scn.lights, side) : [];
+    if (securedSide()) out.push(`${SIDE[securedSide()]} GEN OUT`);
     if (shown && t < shown.until) out = [...out.filter((w) => !shown.drop.includes(w)), ...shown.lights];
     done.forEach((d) => (d.effect.lights || []).forEach((l) => {
       const { w, for: lasts } = typeof l === 'string' ? { w: l } : l;
@@ -98,7 +112,11 @@ export function createRecognitionStore(rand = Math.random) {
 
   const publish = () => {
     snapshot = scn
-      ? { active: true, recognition: scn.id, side, readouts: gauges(), lights: lit(), blinking: [], drives: lit() }
+      ? {
+        active: true, recognition: scn.id, side, readouts: gauges(), lights: lit(), blinking: [], drives: lit(),
+        // Displays a failure has put out (CockpitPoster draws them dark).
+        screens: failing() && !dark() ? lightsFor(scn.screens, side) : [],
+      }
       : { active: false };
     listeners.forEach((l) => l());
   };

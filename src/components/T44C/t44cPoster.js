@@ -48,6 +48,12 @@ export const T44C_POSTER = {
       // and drawn twice the window's size or more, so it can be read at the page's width. The
       // oil, battery and generator gauges are needles only; their readouts sit on the dial, as
       // the instructor station's repeater draws them. `around` is the centre and the size.
+      // The two PFDs' screens, put out by a failed current limiter in EP recognition (NATOPS
+      // Figure 15.13-1: PILOT PFD on the left, COPILOT PFD on the right).
+      screens: [
+        { id: 'LH PFD', box: [0.132, 0.258, 0.124, 0.342] },
+        { id: 'RH PFD', box: [0.746, 0.258, 0.124, 0.342] },
+      ],
       readouts: [
         ...[['itt', 0.3021], ['trq', 0.3990], ['np', 0.4965], ['n1', 0.5940]].flatMap(([gauge, cy]) => [
           around(`L.${gauge}`, 0.3393, cy, 0.036, 0.032),
@@ -351,7 +357,7 @@ export const T44C_POSTER = {
         // each meter (the user, 2026-11-04); a press shows that meter's volts in the engine model
         // whatever step is open, as the real button does (`engineInput`).
         { box: [0.099, 0.693, 0.09, 0.066], label: 'Generator volt-loadmeters',
-          action: 'Generator Load', values: ['CHECKED'] },
+          action: 'Generator Load', also: ['Operating generator'], values: ['CHECKED', 'Ensure load below 1.0'] },
         { id: 'volts-l', box: [0.0952, 0.7593, 0.014, 0.028], label: 'Left PRESS FOR VOLTS button',
           action: 'Generator Voltages', actions: ['Generator Voltages', 'Left Generator Voltage'], values: ['CHECKED'], engineInput: { pressVolts: 'L' } },
         { id: 'volts-r', box: [0.1417, 0.7593, 0.014, 0.028], label: 'Right PRESS FOR VOLTS button',
@@ -361,7 +367,8 @@ export const T44C_POSTER = {
         // The BATT gauge reads volts on its left scale and amps on its right, so it is both the
         // battery ammeter and the battery voltage Start step 3 checks (the user, 2026-10-30).
         { id: 'batt-ammeter', box: [0.057, 0.696, 0.038, 0.082], label: 'Battery volt-ammeter',
-          action: 'Battery Ammeter', actions: ['Battery Ammeter', 'Battery Voltage'] },
+          action: 'Battery Ammeter', actions: ['Battery Ammeter', 'Battery Voltage', 'Current limiter (battery ammeter)'],
+          values: { 'Current limiter (battery ammeter)': ['Check for indication of discharging battery'] } },
         { id: 'prop-amps', box: [0.055, 0.818, 0.042, 0.062], label: 'Prop deice ammeter',
           action: 'Prop Amps' },
         { id: 'flap-indicator', box: [0.489, 0.752, 0.039, 0.081], label: 'Flap position indicator',

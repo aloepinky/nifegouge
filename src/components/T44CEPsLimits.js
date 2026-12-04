@@ -174,23 +174,14 @@ function PlayControls({ playing, play, pause, resume }) {
   );
 }
 
-// The flight stage the student wants (the user, 2026-12-04: "the flight stage needs to be
-// controllable"), kept in this browser: 'any', or a stage of t44cRecognition.js PHASES.
-const STAGE_KEY = 't44cRecognitionStage';
-const readStage = () => {
-  try {
-    const v = window.localStorage.getItem(STAGE_KEY);
-    return v && (v === 'any' || PHASES[v]) ? v : 'any';
-  } catch {
-    return 'any';
-  }
-};
 const pickFrom = (list) => list[Math.floor(Math.random() * list.length)];
 
-function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, resume, openEp, reset }) {
+// The picks, laid out as the user drew them (2026-12-04): Random EP on its own; Stage, Failure?
+// and Side?; EP?; then Check, Reveal and Play. Stage shows the card's stage (Random EP fills it);
+// choosing one opens this failure at it, else another failure there.
+function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, resume, openEp }) {
   const [pick, setPick] = useState({ failed: '', side: '', ep: '' });
   const [marks, setMarks] = useState({});
-  const [stage, setStage] = useState(readStage);
   const scn = scenarioById(epId);
   if (!scn) return null;
   const truth = () => {
@@ -216,37 +207,22 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
   };
   const reveal = () => { fillAnswer(); unlock(); };
   const playIt = () => { fillAnswer(); play(); };
-  const controls = <PlayControls playing={playing} play={playIt} pause={pause} resume={resume} />;
-  // A new failure at the chosen stage, never the one showing; where the stage has only this one
-  // (the takeoff roll), it starts over, the side drawn afresh.
-  const inStage = (st) => REC_SCENARIOS.filter((x) => st === 'any' || x.phase === st);
-  const random = (st = stage) => {
-    const others = inStage(st).filter((x) => x.id !== epId);
-    if (others.length) openEp(pickFrom(others).id);
-    else reset();
-  };
-  // A new stage: this failure at it if it has one, else another failure there.
+  const random = () => openEp(pickFrom(REC_SCENARIOS.filter((x) => x.id !== epId)).id);
   const chooseStage = (st) => {
-    setStage(st);
-    try { window.localStorage.setItem(STAGE_KEY, st); } catch { /* private window */ }
-    if (st === 'any' || st === scn.phase) return;
     const same = REC_SCENARIOS.find((x) => x.failure === scn.failure && x.phase === st);
-    if (same) openEp(same.id);
-    else random(st);
+    openEp(same ? same.id : pickFrom(REC_SCENARIOS.filter((x) => x.phase === st)).id);
   };
+  const stage = (
+    <select aria-label="Stage" className="t44c-rec-pick" value={scn.phase} onChange={(e) => chooseStage(e.target.value)}>
+      {Object.entries(PHASES).map(([id, ph]) => <option key={id} value={id}>{ph.label}</option>)}
+    </select>
+  );
   const top = (
     <div className="t44c-rec-row">
-      <label className="t44c-rec-stage">
-        Stage
-        <select className="t44c-rec-pick" value={stage} onChange={(e) => chooseStage(e.target.value)}>
-          <option value="any">Any stage</option>
-          {Object.entries(PHASES).map(([id, ph]) => <option key={id} value={id}>{ph.label}</option>)}
-        </select>
-      </label>
-      <button type="button" className="t44c-rec-random" onClick={() => random()}
-        title="Start again with a different failure">Random EP</button>
+      <button type="button" className="t44c-rec-random" onClick={random} title="Start again with a different failure">Random EP</button>
     </div>
   );
+  const controls = <PlayControls playing={playing} play={playIt} pause={pause} resume={resume} />;
   if (!locked) {
     const t = truth();
     const failure = FAILURES[t.failed.includes(pick.failed) ? pick.failed : t.failed[0]];
@@ -254,32 +230,38 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
     return (
       <div className="t44c-rec">
         {top}
-        <p className="t44c-rec-said">{failure && `${PHASES[scn.phase].label}. ${sideLabel}: ${failure.label.toLowerCase()}.`}</p>
-        {failure && <p className="t44c-rec-why">{failure.why} <span className="t44c-rec-ref">{failure.ref}</span></p>}
+        <div className="t44c-rec-row">
+          {stage}
+          <span className="t44c-rec-said">{failure && `${sideLabel}: ${failure.label.toLowerCase()}.`}</span>
+        </div>
+        {failure && <p className="t44c-rec-why">{scn.why || failure.why} <span className="t44c-rec-ref">{failure.ref}</span></p>}
         <div className="t44c-rec-row">{controls}</div>
       </div>
     );
   }
+  const ready = pick.failed && pick.side && pick.ep;
   return (
     <div className="t44c-rec">
       {top}
-      {/* The stage, said only where the selector does not already say it. */}
-      <p className="t44c-rec-phase">{stage === 'any' ? PHASES[scn.phase].label : ''}</p>
-      <div className="t44c-rec-row">
-        <select aria-label="What failed" className={cls('failed')} value={pick.failed} onChange={(e) => set('failed', e.target.value)}>
-          <option value="">What failed?</option>
+      <div className="t44c-rec-row t44c-rec-row--picks">
+        {stage}
+        <select aria-label="Failure" className={cls('failed')} value={pick.failed} onChange={(e) => set('failed', e.target.value)}>
+          <option value="">Failure?</option>
           {FAILURE_LIST.map((f) => <option key={f.id} value={f.id}>{f.label}</option>)}
         </select>
-        <select aria-label="Which side" className={cls('side')} value={pick.side} onChange={(e) => set('side', e.target.value)}>
+        <select aria-label="Side" className={cls('side')} value={pick.side} onChange={(e) => set('side', e.target.value)}>
           <option value="">Side?</option>
           {FAILED_SIDES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
         </select>
-        <select aria-label="Which EP" className={cls('ep')} value={pick.ep} onChange={(e) => set('ep', e.target.value)}>
-          <option value="">Which EP?</option>
+      </div>
+      <div className="t44c-rec-row">
+        <select aria-label="EP" className={cls('ep')} value={pick.ep} onChange={(e) => set('ep', e.target.value)}>
+          <option value="">EP?</option>
           {EP_CHOICES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
         </select>
-        <button type="button" onClick={check} disabled={!pick.failed || !pick.side || !pick.ep}
-          title={!pick.failed || !pick.side || !pick.ep ? 'Pick all three first' : undefined}>Check</button>
+      </div>
+      <div className="t44c-rec-row">
+        <button type="button" onClick={check} disabled={!ready} title={ready ? undefined : 'Pick all three first'}>Check</button>
         <button type="button" onClick={reveal} title="Show what failed and the EP">Reveal</button>
         {controls}
       </div>

@@ -9524,6 +9524,14 @@ textarea.incorrect-answer {
 /* EP recognition (T44CEPsLimits.js RecognitionPick): the phase and three picks over a locked
    card, then what failed and NATOPS's sentence for it. One height either way, so the card under
    it never moves. */
+/* A display put out on the poster (EP recognition's failed current limiter). */
+.epl-screen-off {
+  position: absolute;
+  background: #050708;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
 .t44c-rec {
   display: flex;
   flex-direction: column;
@@ -9559,6 +9567,20 @@ textarea.incorrect-answer {
   max-width: 100%;
 }
 
+/* Stage, Failure? and Side? stay on one line: the boxes shrink, the list opens full width. */
+.t44c-rec-row--picks {
+  flex-wrap: nowrap;
+}
+
+.t44c-rec-row--picks select {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.t44c-rec-row--picks select:last-child {
+  flex-shrink: 0;
+}
+
 .t44c-rec-pick {
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -9574,12 +9596,6 @@ select.correct-answer {
 select.incorrect-answer {
   background-color: var(--bad-bg) !important;
   border-color: #d32f2f !important;
-}
-
-.t44c-rec-stage {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .t44c-rec-random {
