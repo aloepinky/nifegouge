@@ -38,6 +38,24 @@ it('does not take the starter as an abort while the engine turns', () => {
   engine.dispose();
 });
 
+it('refuses an abort when only the fuel flow gauge has failed', () => {
+  const engine = createT44CEngine();
+  engine.setScenario('ffGauge');
+  engine.open('start-right');
+  engine.skip(['sr1'], 'sr2');
+  engine.skip(['sr3'], 'sr4');
+  engine.skip(['sr4'], 'sr5');
+  const snap = engine.getSnapshot();
+  expect(snap.readouts.R.ff).toBe('0');
+  expect(Number(snap.readouts.R.itt)).toBeGreaterThan(30);
+  expect(engine.abortByLever(['Condition Lever'])).toEqual({ note: expect.stringMatching(/^Wrong/) });
+  // The fuel stays in: the start carries on to the starter off.
+  engine.skip(['sr5'], 'sr6');
+  expect(Number(engine.getSnapshot().readouts.R.n1)).toBeGreaterThan(50);
+  engine.setScenario('normal');
+  engine.dispose();
+});
+
 it('never says which start Random drew', () => {
   const engine = createT44CEngine();
   engine.open('start-right');

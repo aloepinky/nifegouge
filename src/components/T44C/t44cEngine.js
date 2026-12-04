@@ -40,6 +40,9 @@ export const SCENARIOS = [
   { id: 'noLightoff', label: 'No start (no light-off)' },
   { id: 'noFuel', label: 'No start (no fuel flow)' },
   { id: 'noRotation', label: 'No start (no rotation)' },
+  // A start that runs normally with the fuel flow gauge failed at 0: aborting it is wrong
+  // (t44cEngineStore.js `abortByLever`; the user, 2026-12-04).
+  { id: 'ffGauge', label: 'No fuel flow shown, light-off' },
 ];
 
 const AMBIENT = 30; // °C: every cold engine in the clips read 30, and the sim's RAT was 30 °C
@@ -1003,7 +1006,7 @@ export function readouts(state) {
       trq: pos(e.trq),
       np: pos(e.np),
       n1: Math.max(0, e.n1).toFixed(1),
-      ff: pos(e.ff),
+      ff: e.scenario === 'ffGauge' ? '0' : pos(e.ff),
       oilT: whole(e.oilT),
       oilP: pos(e.oilP),
       gen: state.t < ((state.voltsUntil || {})[side] ?? -1) ? VOLTS.reads : loads[side].toFixed(2),

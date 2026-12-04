@@ -347,6 +347,13 @@ export function createT44CEngine() {
         return { note: 'Starter OFF: no rotation, the start is aborted.' };
       }
       if (e.cond === 'cutoff' && !still) return null;
+      // The fuel flow gauge failed at 0 with the start going normally: the abort is wrong, and
+      // the fuel stays in.
+      if (e.scenario === 'ffGauge') {
+        return { note: e.lit
+          ? 'Wrong: ITT shows a light-off and N1 is rising, so fuel is reaching the engine. The fuel flow gauge has failed. Continue the start.'
+          : 'Wrong: allow 10 seconds for light-off before aborting. Fuel flow reading 0 alone is not a reason to abort.' };
+      }
       if (!still) state = input(state, { side: 'starting', cond: 'cutoff' });
       else state = { ...state, engines: { ...state.engines, [state.starting]: { ...e, aborted: true } } };
       publish();
