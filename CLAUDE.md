@@ -1021,16 +1021,20 @@ radial you're on or its reciprocal). `inavModel.js` is pure and tested; turns ar
 exactly, and the page steps at most a second at a time so the track keeps its curve to 50×.
 - `Hsi.js` follows NATOPS Fig. 1-59 (Dial) Sheet 2 and pp. 1-116 to 1-118, not the phone app the
   user brought as reference (`_reference-docs/T6b Primary/inav/`): VOR source, white CDI,
-  bearing pointer #1 green on the VOR (plain end the head, circled end the tail: the figure's TO
-  arrow and deviation bar say so), #2 OFF, magenta heading bug, the orange ground track diamond
+  bearing pointer #1 green on the VOR, its circle on the head (toward the station) with the
+  line stopping at the circle's edge, the tail plain (the user, 2026-12-04; as #2's symbol, a
+  stem into a diamond and two lines out, never crossing it), #2 OFF, magenta heading bug, the
+  orange ground track diamond
   only with wind. The heading readout's digits are one size (the user). VOR deviation is 5° a
   dot (inferred from the FTI's localizer "1.25° per dot, 4 times more sensitive"). Clicking CRS,
   the heading bug caption or the heading readout focuses its box.
 - Hints, folded behind a button: ruler on needles (eighths, quarters labelled), the pencil
   (aircraft to fix only; a line through the centre gives the answer away, the user), the 20°
   arc. Yellow, which NATOPS doesn't use. Sectional, spiderweb and track are map options, not hints.
-- The map is the VOR's magnetic north up. The FAA VFR sectional (FAA's ArcGIS tile service)
-  is turned by CRP's 9° E declination (1965) so its printed compass rose agrees with the radials.
+- The map is the VOR's magnetic north up. The FAA VFR sectional (FAA's ArcGIS tile service,
+  levels 9 to 12) is turned by CRP's 9° E declination (1965) so its printed compass rose agrees
+  with the radials; only the tiles under the map are fetched, at the least level giving about
+  1.5 chart pixels a device pixel (`chartTiles`).
   The VORTAC is drawn as the chart prints it.
 - `.inav-page` has a definite height so `.inav-stage` (a size container) can size the map and
   HSI from what the controls leave; without it Chrome reads `cqh` as 0. Under 700 px they take

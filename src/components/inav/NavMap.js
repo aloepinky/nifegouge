@@ -11,12 +11,24 @@ const RAD = Math.PI / 180;
 
 const sv = (p) => `${p.x.toFixed(3)},${(-p.y).toFixed(3)}`;
 
-// The sectional's web-mercator tiles covering a circle of `reach` NM round the VOR, placed in
-// true-north NM (the caller turns them to magnetic).
-function chartTiles(reach) {
-  const z = reach <= 22 ? 11 : reach <= 45 ? 10 : 9;
+// The sectional's web-mercator tiles covering the map, placed in true-north NM (the caller turns
+// them to magnetic). The zoom is the least that gives about one and a half chart pixels for each
+// screen pixel on a large, high-density display (about 1,100 device pixels across the map's
+// 3.6 E NM), up to the service's level 12.
+const PX_PER_NM = [6.87, 13.7, 27.5, 55]; // levels 9 to 12, at CRP's latitude
+function chartTiles(E) {
+  const need = 458 / E;
+  let z = 12;
+  for (let i = 0; i < PX_PER_NM.length; i += 1) {
+    if (PX_PER_NM[i] >= need) { z = 9 + i; break; }
+  }
   const n = 2 ** z;
   const cos0 = Math.cos(VOR.lat * RAD);
+  // The map's rectangle, turned by the declination, as a true-north box with a mile to spare.
+  const c = Math.cos(VOR.declination * RAD);
+  const s = Math.sin(VOR.declination * RAD);
+  const halfW = E * ASPECT * c + E * s + 1;
+  const halfH = E * ASPECT * s + E * c + 1;
   const tileX = (lon) => Math.floor(((lon + 180) / 360) * n);
   const tileY = (lat) => {
     const r = lat * RAD;
@@ -24,8 +36,8 @@ function chartTiles(reach) {
   };
   const lonOf = (x) => (x / n) * 360 - 180;
   const latOf = (y) => Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) / RAD;
-  const dLon = reach / 60 / cos0;
-  const dLat = reach / 60;
+  const dLon = halfW / 60 / cos0;
+  const dLat = halfH / 60;
   const tiles = [];
   for (let x = tileX(VOR.lon - dLon); x <= tileX(VOR.lon + dLon); x += 1) {
     for (let y = tileY(VOR.lat + dLat); y <= tileY(VOR.lat - dLat); y += 1) {
@@ -40,11 +52,11 @@ function chartTiles(reach) {
 }
 
 function Chart({ E }) {
-  const tiles = useMemo(() => chartTiles(Math.hypot(E * ASPECT, E) + 2), [E]);
+  const tiles = useMemo(() => chartTiles(E), [E]);
   return (
     <g transform={`rotate(${-VOR.declination})`} className="inav-map-chart">
       {tiles.map((t) => (
-        <image key={t.key} href={`${SECTIONAL}/${t.key}`} x={t.x} y={t.y} width={t.w + 0.02} height={t.h + 0.02} preserveAspectRatio="none" />
+        <image key={t.key} href={`${SECTIONAL}/${t.key}`} x={t.x} y={t.y} width={t.w + 0.01} height={t.h + 0.01} preserveAspectRatio="none" />
       ))}
     </g>
   );

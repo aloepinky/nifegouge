@@ -133,13 +133,18 @@ function Cdi({ angle, dots, to }) {
   );
 }
 
-// Bearing pointer #1: a single green line, head to the station, tail on the radial.
+// Bearing pointer #1: a single green line. The head, toward the station, carries the circle,
+// the line stopping at its edge on either side (as #2's head carries its diamond); the tail, on
+// the radial, is the plain line.
+const P1_CIRCLE = 0.8 * R;
+const P1_R = 7;
 function Pointer1({ angle }) {
   return (
     <g transform={`rotate(${angle})`} stroke={GREEN} strokeWidth={3} fill="none">
-      <line x1={0} y1={-0.94 * R} x2={0} y2={-0.42 * R} />
-      <line x1={0} y1={0.42 * R} x2={0} y2={0.94 * R} />
-      <circle cx={0} cy={0.8 * R} r={7} />
+      <line x1={0} y1={-0.42 * R} x2={0} y2={-P1_CIRCLE + P1_R} />
+      <circle cx={0} cy={-P1_CIRCLE} r={P1_R} />
+      <line x1={0} y1={-P1_CIRCLE - P1_R} x2={0} y2={-0.95 * R} />
+      <line x1={0} y1={0.42 * R} x2={0} y2={0.95 * R} />
     </g>
   );
 }
@@ -217,7 +222,7 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
       <text x={20} y={199} className="inav-hsi-s">{dme.toFixed(1)} nm</text>
       <Caret x={16} y={302} left />
       <g transform="translate(58 300) rotate(-45)" stroke={GREEN} strokeWidth={2.5} fill="none">
-        <line x1={0} y1={-20} x2={0} y2={18} /><circle cx={0} cy={-4} r={6.5} />
+        <line x1={0} y1={-20} x2={0} y2={-10.5} /><circle cx={0} cy={-4} r={6.5} /><line x1={0} y1={2.5} x2={0} y2={18} />
       </g>
       <text x={84} y={308} className="inav-hsi-s" fill={GREEN}>VOR</text>
       <text x={20} y={336} className="inav-hsi-s" fill={GREEN}>{VOR.freq}</text>
@@ -231,8 +236,12 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
 
       {/* Right: bearing pointer #2 (R6), OFF; the heading bug's caption (lower right). */}
       <Caret x={584} y={302} />
-      <g transform="translate(548 300) rotate(45)" stroke={CYAN} strokeWidth={2} fill="none">
-        <line x1={-3} y1={-20} x2={-3} y2={18} /><line x1={3} y1={-20} x2={3} y2={18} /><path d="M-6-2l6-7 6 7v4h-12Z" />
+      {/* Bearing pointer #2's symbol: a stem into a diamond, two lines out of it. */}
+      <g transform="translate(548 302) rotate(-40)" stroke={CYAN} strokeWidth={2.5} fill="none" strokeLinejoin="miter">
+        <line x1={0} y1={-21} x2={0} y2={-14} />
+        <path d="M0-14L7-7L0 0L-7-7Z" />
+        <line x1={-7} y1={-7} x2={-7} y2={17} />
+        <line x1={7} y1={-7} x2={7} y2={11} />
       </g>
       <text x={508} y={308} textAnchor="end" className="inav-hsi-s" fill={CYAN}>OFF</text>
       <Pick onPick={onPick.bug} label="Set the heading bug">
