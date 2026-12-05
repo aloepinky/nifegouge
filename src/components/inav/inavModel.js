@@ -141,13 +141,16 @@ export function holdPattern({ fix, inbound, right }, tas, legSec = 60) {
   return pts;
 }
 
-// The holding entry for an aircraft reaching the fix on `hdg` (AIM 5-3-8, the 70° line): direct,
-// parallel or teardrop, and its no-wind path from the fix until it is inbound at the fix again.
+// The holding entry for an aircraft reaching the fix on `hdg` (AIM 5-3-8): direct, parallel or
+// teardrop, and its no-wind path from the fix until it is inbound at the fix again. The 70° line
+// runs through the fix on the non-holding side: arriving from the holding side beyond the fix
+// (110°) is a parallel, from the 70° wedge on the non-holding side a teardrop, the other half a
+// direct. For right turns inbound 360: teardrop arriving on 111 to 180, parallel 181 to 290.
 export function holdEntry({ fix, inbound, right }, hdg, tas) {
   const side = right ? 1 : -1;
   let a = angleDiff(hdg, inbound) * side;
   if (a === -180) a = 180;
-  const kind = a > 70 ? 'parallel' : a <= -110 ? 'teardrop' : 'direct';
+  const kind = a > 110 ? 'teardrop' : a <= -70 ? 'parallel' : 'direct';
   const u = { x: Math.sin(inbound * RAD), y: Math.cos(inbound * RAD) };
   let s = { x: fix.x, y: fix.y, hdg, rate: 0, tas, t: 0 };
   const pts = [{ x: s.x, y: s.y }];

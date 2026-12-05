@@ -1033,8 +1033,8 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
 - Hints, folded in the right column, all off again with each new task and none on Radial
   Intercepts (the user): ruler on needles (eighths, quarters labelled, drawn over the needles),
   the pencil (aircraft to fix only; a line through the centre gives the answer away, the user),
-  the 20° arc, and on Holding the holding pattern and the entry (`holdEntry`, AIM 5-3-8's 70°
-  line, from the heading to the fix, kept inside 2 NM). Yellow on the HSI, which NATOPS doesn't
+  the 20° arc, and on Holding the holding pattern and the entry (`holdEntry`, AIM 5-3-8: the 70°
+  line on the non-holding side, teardrop wedge there, parallel on the holding side; from the heading to the fix, kept inside 2 NM). Yellow on the HSI, which NATOPS doesn't
   use. Sectional, spiderweb, track and magnetic or true north up are map options, not hints;
   Hide map sits at the map's top right.
 - Arcing starts half the time tracking a radial to the arc, half with a point to point to a fix

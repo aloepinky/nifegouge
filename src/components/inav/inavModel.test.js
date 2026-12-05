@@ -199,13 +199,14 @@ describe('holding pattern', () => {
 describe('holding entries', () => {
   const hold = { fix: { x: 0, y: 0 }, inbound: 360, right: true };
   test.each([
-    [360, 'direct'], [69, 'direct'], [251, 'direct'], [71, 'parallel'], [100, 'parallel'], [180, 'parallel'], [181, 'teardrop'], [249, 'teardrop'],
+    [360, 'direct'], [109, 'direct'], [291, 'direct'], [111, 'teardrop'], [140, 'teardrop'], [180, 'teardrop'], [181, 'parallel'], [220, 'parallel'], [289, 'parallel'],
   ])('right turns, inbound 360, arriving on %i: %s', (hdg, kind) => {
     expect(holdEntry(hold, hdg, 180).kind).toBe(kind);
   });
   test('left turns mirror right', () => {
-    expect(holdEntry({ ...hold, right: false }, 289, 180).kind).toBe('parallel');
-    expect(holdEntry({ ...hold, right: false }, 179, 180).kind).toBe('teardrop');
+    expect(holdEntry({ ...hold, right: false }, 140, 180).kind).toBe('parallel');
+    expect(holdEntry({ ...hold, right: false }, 220, 180).kind).toBe('teardrop');
+    expect(holdEntry({ ...hold, right: false }, 251, 180).kind).toBe('direct');
   });
   test.each([0, 90, 150, 200, 300])('arriving on %i, the path ends at the fix', (hdg) => {
     const { points } = holdEntry(hold, hdg, 180);
@@ -214,12 +215,12 @@ describe('holding entries', () => {
     expect(points.length).toBeGreaterThan(10);
   });
   test('a parallel entry goes out along the course and turns back through the holding side', () => {
-    const { points } = holdEntry(hold, 180, 180);
+    const { points } = holdEntry(hold, 220, 180);
     expect(Math.min(...points.map((p) => p.y))).toBeLessThan(-2.5);
     expect(Math.max(...points.map((p) => p.x))).toBeGreaterThan(1.5);
   });
   test('a teardrop goes out on the holding side', () => {
-    const { points } = holdEntry(hold, 210, 180);
+    const { points } = holdEntry(hold, 140, 180);
     expect(Math.max(...points.map((p) => p.x))).toBeGreaterThan(0.5);
   });
 });
