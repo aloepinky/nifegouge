@@ -62,44 +62,67 @@ function Chart({ E }) {
   );
 }
 
+// Every line on the map is drawn twice, a wide halo under the line itself, so it stands off the
+// sectional's own linework.
+function Haloed({ kind, children }) {
+  return (
+    <g>
+      <g className={`inav-halo inav-halo--${kind}`}>{children}</g>
+      <g className={`inav-line inav-line--${kind}`}>{children}</g>
+    </g>
+  );
+}
+
 function Spiderweb({ E }) {
   const reach = E * ASPECT * 1.5;
-  const lines = [];
+  const major = [];
+  const minor = [];
+  const labels = [];
   for (let r = 10; r <= 360; r += 10) {
     const end = pointOn(r, reach);
-    const major = r % 30 === 0;
-    lines.push(<line key={`r${r}`} x1={0} y1={0} x2={end.x} y2={-end.y} className={major ? 'inav-web inav-web--major' : 'inav-web'} vectorEffect="non-scaling-stroke" />);
-    if (major) {
+    const line = <line key={`r${r}`} x1={0} y1={0} x2={end.x} y2={-end.y} vectorEffect="non-scaling-stroke" />;
+    if (r % 30 === 0) {
+      major.push(line);
       const lp = pointOn(r, E * 0.9);
-      lines.push(<text key={`t${r}`} x={lp.x} y={-lp.y} className="inav-web-label" fontSize={E * 0.045} strokeWidth={E * 0.012} textAnchor="middle" dominantBaseline="central">{String(r).padStart(3, '0')}</text>);
+      labels.push(<text key={`t${r}`} x={lp.x} y={-lp.y} className="inav-web-label" fontSize={E * 0.05} strokeWidth={E * 0.014} textAnchor="middle" dominantBaseline="central">{String(r).padStart(3, '0')}</text>);
+    } else {
+      minor.push(line);
     }
   }
   for (let d = 5; d <= reach; d += 5) {
-    lines.push(<circle key={`d${d}`} r={d} className="inav-web" fill="none" vectorEffect="non-scaling-stroke" />);
-    if (d < E) lines.push(<text key={`dt${d}`} x={0.25} y={-d - 0.25} className="inav-web-label" fontSize={E * 0.04} strokeWidth={E * 0.012}>{d}</text>);
+    major.push(<circle key={`d${d}`} r={d} fill="none" vectorEffect="non-scaling-stroke" />);
+    if (d < E) labels.push(<text key={`dt${d}`} x={0.3} y={-d - 0.3} className="inav-web-label" fontSize={E * 0.045} strokeWidth={E * 0.014}>{d}</text>);
   }
-  return <g>{lines}</g>;
+  return (
+    <g>
+      <Haloed kind="web-minor">{minor}</Haloed>
+      <Haloed kind="web">{major}</Haloed>
+      {labels}
+    </g>
+  );
 }
 
 function Task({ task, tas, E }) {
   const far = E * ASPECT * 1.5;
+  let lines = null;
   if (task.kind === 'intercepts') {
     const end = pointOn(task.radial, far);
-    return <line x1={0} y1={0} x2={end.x} y2={-end.y} className="inav-map-task" vectorEffect="non-scaling-stroke" />;
-  }
-  if (task.kind === 'arcing') {
+    lines = <line x1={0} y1={0} x2={end.x} y2={-end.y} vectorEffect="non-scaling-stroke" />;
+  } else if (task.kind === 'arcing') {
     const end = pointOn(task.radial, far);
-    return (
-      <g>
-        <circle r={task.dme} fill="none" className="inav-map-task" vectorEffect="non-scaling-stroke" />
-        <line x1={0} y1={0} x2={end.x} y2={-end.y} className="inav-map-task" vectorEffect="non-scaling-stroke" />
-      </g>
+    lines = (
+      <>
+        <circle r={task.dme} fill="none" vectorEffect="non-scaling-stroke" />
+        <line x1={0} y1={0} x2={end.x} y2={-end.y} vectorEffect="non-scaling-stroke" />
+      </>
     );
+  } else if (task.hold) {
+    lines = <polyline points={holdPattern(task.hold, tas).map(sv).join(' ')} fill="none" vectorEffect="non-scaling-stroke" />;
   }
-  const s = E * 0.045;
+  const s = E * 0.05;
   return (
     <g>
-      {task.hold && <polyline points={holdPattern(task.hold, tas).map(sv).join(' ')} fill="none" className="inav-map-task" vectorEffect="non-scaling-stroke" />}
+      {lines && <Haloed kind="task">{lines}</Haloed>}
       {task.fixDme > 0 && <path d={`M${task.fix.x} ${-task.fix.y - s}l${s * 0.9} ${s * 1.55}h${-s * 1.8}Z`} className="inav-map-fix" vectorEffect="non-scaling-stroke" />}
     </g>
   );
@@ -165,13 +188,15 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, chart, 
   const ps = E * 0.1; // the aircraft's half-length
 
   return (
-    <svg ref={svg} viewBox={`${-Wd} ${-E} ${2 * Wd} ${2 * E}`} className="inav-map" role="img" aria-label={`Map: ${VOR.ident} VORTAC, the task and the aircraft`}>
+    <svg ref={svg} viewBox={`${-Wd} ${-E} ${2 * Wd} ${2 * E}`} className={chart ? 'inav-map inav-map--chart' : 'inav-map'} role="img" aria-label={`Map: ${VOR.ident} VORTAC, the task and the aircraft`}>
       <rect x={-Wd} y={-E} width={2 * Wd} height={2 * E} className="inav-map-bg" />
       {chart && <Chart E={E} />}
       {spider && <Spiderweb E={E} />}
       <Task task={task} tas={tas} E={E} />
       {showTrack && track.length > 1 && (
-        <polyline points={track.map(sv).join(' ')} fill="none" className="inav-map-track" vectorEffect="non-scaling-stroke" />
+        <Haloed kind="track">
+          <polyline points={track.map(sv).join(' ')} fill="none" vectorEffect="non-scaling-stroke" />
+        </Haloed>
       )}
       <g transform={`scale(${vs})`} className="inav-map-vor">
         <path d={VORTAC_TABS} className="inav-map-vor-tab" />

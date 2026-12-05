@@ -1014,7 +1014,9 @@ starts from its own start point: the aircraft jumps there.
 
 `/primary/inav/:tab` (`components/inav/`, since 2026-12-04, the user): radial intercepts,
 point-to-point, arcing and holding round CRP (Corpus Christi VORTAC, 115.5, `VOR` in
-`inavModel.js`), a map above a heading-up HSI, the controls in rows across the top. The site sets
+`inavModel.js`), a map above a heading-up HSI between two control columns (the user,
+2026-12-04): left, a large stopwatch, then heading, heading bug and course boxes, then the turn
+(left, level, right, one row each); right, play and speed, wind, map options, then the hints. The site sets
 the task (a clearance, a random start) and grades nothing. A point-to-point or holding fix is
 40° to 140° of radial from the start, so the heads are well apart (the user: no fix along the
 radial you're on or its reciprocal). `inavModel.js` is pure and tested; turns are integrated
@@ -1036,9 +1038,11 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   with the radials; only the tiles under the map are fetched, at the least level giving about
   1.5 chart pixels a device pixel (`chartTiles`).
   The VORTAC is drawn as the chart prints it.
+- Every map line is drawn twice, a white halo under a dark line (`Haloed`), so radials, rings,
+  task lines and the track read over the chart's own linework.
 - `.inav-page` has a definite height so `.inav-stage` (a size container) can size the map and
-  HSI from what the controls leave; without it Chrome reads `cqh` as 0. Under 700 px they take
-  the width and the page scrolls.
+  HSI from the window; without it Chrome reads `cqh` as 0. Under 1000 px the control columns
+  sit side by side above the map and HSI, which take the width and the page scrolls.
 - The HSI is an instrument face, dark in both themes; the menu is PSM's (`.inav-*`), never
   PFD-styled. Each tab mounts its own trainer (keyed). Settings: localStorage `inavSettings`.
 

@@ -2,7 +2,6 @@ import React, { forwardRef, useCallback, useEffect, useMemo, useRef, useState } 
 import { Link, useParams } from 'react-router-dom';
 import Hsi from './Hsi';
 import NavMap from './NavMap';
-import useMenuDismiss from '../useMenuDismiss';
 import {
   RATES, SRT, VOR, extentOf, fmt3, groundTrack, heading360, hintArc, pencil, scenario, step,
 } from './inavModel';
@@ -71,7 +70,7 @@ function newTask(kind, settings) {
 
 // A typed number: what is typed while the box has focus, otherwise the value. `read` turns the
 // text into a value or null (refused).
-const NumBox = forwardRef(function NumBox({ label, value, show, read, onSet, disabled, title, width = 3 }, ref) {
+const NumBox = forwardRef(function NumBox({ label, value, show, read, onSet, disabled, title, width = 3, big = false }, ref) {
   const [text, setText] = useState(null);
   const commit = () => {
     const v = read(text);
@@ -79,7 +78,7 @@ const NumBox = forwardRef(function NumBox({ label, value, show, read, onSet, dis
     if (v != null) onSet(v);
   };
   return (
-    <label className="inav-num" title={title}>
+    <label className={big ? 'inav-num inav-num--big' : 'inav-num'} title={title}>
       <span>{label}</span>
       <input
         ref={ref}
@@ -114,27 +113,25 @@ function Check({ label, checked, onChange, disabled, title }) {
   );
 }
 
-// The hints, folded behind a button.
+// The hints, folded under their heading in the right column.
 function Hints({ settings, set, hasFix }) {
   const [open, setOpen] = useState(false);
-  const wrap = useRef(null);
-  const trigger = useRef(null);
-  useMenuDismiss(open, setOpen, wrap, trigger);
   const noFix = 'Point-to-Point and Holding only';
   const on = [settings.ruler, settings.pencil && hasFix, settings.arc && hasFix].filter(Boolean).length;
   return (
-    <div className="inav-hints" ref={wrap}>
-      <button type="button" ref={trigger} className="inav-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
-        Hints{on ? ` (${on})` : ''} <span className="inav-caret" aria-hidden="true">▾</span>
+    <section className="inav-side-group">
+      <button type="button" className="inav-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>Hints{on ? ` (${on} on)` : ''}</span>
+        <span className="inav-caret" aria-hidden="true">{open ? '▴' : '▾'}</span>
       </button>
       {open && (
-        <div className="inav-hints-list">
+        <div className="inav-side-list">
           <Check label="Ruler on needles" checked={settings.ruler} onChange={(v) => set({ ruler: v })} />
           <Check label="Pencil to the fix" checked={settings.pencil} onChange={(v) => set({ pencil: v })} disabled={!hasFix} title={hasFix ? undefined : noFix} />
           <Check label="20° arc holding the heading" checked={settings.arc} onChange={(v) => set({ arc: v })} disabled={!hasFix} title={hasFix ? undefined : noFix} />
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -305,26 +302,25 @@ function Trainer({ active }) {
           <button type="button" className="inav-btn" onClick={fresh}>New task</button>
         </div>
 
-        <div className="inav-bar">
-          <div className="inav-bar-row">
-            <div className="inav-cluster">
-              <button type="button" className="inav-btn inav-btn--go" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
-              <button type="button" className="inav-btn" onClick={() => begin(task, settings.tas)}>Restart</button>
-              <label className="inav-field">
-                <span>Speed</span>
-                <select className="inav-select" value={settings.speed} onChange={(e) => set({ speed: Number(e.target.value) })}>
-                  {SPEEDS.map((x) => <option key={x} value={x}>{x}×</option>)}
-                </select>
-              </label>
-            </div>
-            <div className="inav-cluster inav-turns" role="group" aria-label="Rate of turn">
-              {TURNS.map((x) => (
-                <button key={x.rate} type="button" className="inav-btn inav-btn--turn" aria-pressed={s.rate === x.rate} onClick={() => setRate(x.rate)}>
-                  {x.label}
+        <div className="inav-main">
+          {/* Left: the clock, the three headings, the turn. */}
+          <aside className="inav-side inav-side--left">
+            <section className="inav-clock">
+              <span className="inav-clock-time" aria-label="Stopwatch">{clock(watchTime)}</span>
+              <div className="inav-clock-buttons">
+                <button
+                  type="button"
+                  className="inav-btn"
+                  onClick={() => setWatch(watch.running
+                    ? { running: false, base: 0, acc: watchTime }
+                    : { running: true, base: s.t, acc: watch.acc })}
+                >
+                  {watch.running ? 'Stop' : 'Start'}
                 </button>
-              ))}
-            </div>
-            <div className="inav-cluster">
+                <button type="button" className="inav-btn" onClick={() => setWatch({ running: watch.running, base: s.t, acc: 0 })}>Reset</button>
+              </div>
+            </section>
+            <section className="inav-headings">
               <NumBox
                 ref={headingBox}
                 label="Heading"
@@ -333,43 +329,74 @@ function Trainer({ active }) {
                 read={readHeading}
                 onSet={(h) => slew({ hdg: h })}
                 disabled={playing}
+                big
                 title={playing ? 'Pause to slew the heading' : 'Or turn the compass card, or drag the aircraft on the map'}
               />
-              <NumBox ref={courseBox} label="Course" value={course} show={fmt3} read={readHeading} onSet={setCourse} />
-              <NumBox ref={bugBox} label="Heading bug" value={bug} show={fmt3} read={readHeading} onSet={setBug} />
+              <NumBox ref={bugBox} label="Heading bug" value={bug} show={fmt3} read={readHeading} onSet={setBug} big />
+              <NumBox ref={courseBox} label="Course" value={course} show={fmt3} read={readHeading} onSet={setCourse} big />
+            </section>
+            <section className="inav-turn" role="group" aria-label="Rate of turn">
+              {[TURNS.slice(0, 2), TURNS.slice(2, 3), TURNS.slice(3)].map((row) => (
+                <div key={row[0].rate} className="inav-turn-row">
+                  {row.map((x) => (
+                    <button key={x.rate} type="button" className="inav-btn inav-btn--turn" aria-pressed={s.rate === x.rate} onClick={() => setRate(x.rate)}>
+                      {x.label}
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </section>
+          </aside>
+
+          <div className="inav-stage">
+            <div className="inav-scope">
+              <NavMap
+                task={task}
+                s={s}
+                track={track}
+                tas={s.tas}
+                chart={settings.chart}
+                spider={settings.spider}
+                showTrack={settings.showTrack}
+                onMove={playing ? null : (p) => slew({ x: p.x, y: p.y })}
+              />
+              <Hsi
+                s={s}
+                course={course}
+                bug={bug}
+                gs={gs}
+                track={gTrack}
+                wind={wind}
+                hints={hints}
+                task={task}
+                arcLo={arcLo.current.lo}
+                onSlew={playing ? null : (h) => slew({ hdg: h })}
+                onPick={{ heading: playing ? undefined : focus(headingBox), course: focus(courseBox), bug: focus(bugBox) }}
+              />
             </div>
           </div>
 
-          <div className="inav-bar-row">
-            <Hints settings={settings} set={set} hasFix={hasFix} />
-            <div className="inav-cluster">
-              <span className="inav-watch" title="Stopwatch">{clock(watchTime)}</span>
-              <button
-                type="button"
-                className="inav-btn inav-btn--small"
-                onClick={() => setWatch(watch.running
-                  ? { running: false, base: 0, acc: watchTime }
-                  : { running: true, base: s.t, acc: watch.acc })}
-              >
-                {watch.running ? 'Stop' : 'Start'}
-              </button>
-              <button type="button" className="inav-btn inav-btn--small" onClick={() => setWatch({ running: watch.running, base: s.t, acc: 0 })}>Reset</button>
-            </div>
-            <div className="inav-cluster">
-              <Check label="Sectional" checked={settings.chart} onChange={(v) => set({ chart: v })} />
-              <Check label="Spiderweb" checked={settings.spider} onChange={(v) => set({ spider: v })} />
-              <Check label="Track" checked={settings.showTrack} onChange={(v) => set({ showTrack: v })} />
-              <button type="button" className="inav-btn inav-btn--small" onClick={clearTrack}>Clear track</button>
-            </div>
-            <div className="inav-cluster">
+          {/* Right: speed, wind, map options, hints. */}
+          <aside className="inav-side inav-side--right">
+            <section className="inav-side-group">
+              <div className="inav-side-row">
+                <button type="button" className="inav-btn inav-btn--go" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
+                <button type="button" className="inav-btn" onClick={() => begin(task, settings.tas)}>Restart</button>
+              </div>
+              <label className="inav-field">
+                <span>Speed</span>
+                <select className="inav-select" value={settings.speed} onChange={(e) => set({ speed: Number(e.target.value) })}>
+                  {SPEEDS.map((x) => <option key={x} value={x}>{x}×</option>)}
+                </select>
+              </label>
               <label className="inav-field">
                 <span>TAS</span>
                 <select className="inav-select" value={settings.tas} onChange={(e) => set({ tas: Number(e.target.value) })}>
                   {TAS.map((x) => <option key={x} value={x}>{x} knots</option>)}
                 </select>
               </label>
-            </div>
-            <div className="inav-cluster">
+            </section>
+            <section className="inav-side-group">
               <label className="inav-field">
                 <span>Wind</span>
                 <select className="inav-select" value={settings.wind} onChange={(e) => set({ wind: e.target.value })}>
@@ -379,58 +406,36 @@ function Trainer({ active }) {
                 </select>
               </label>
               {settings.wind === 'set' && (
-                <>
-                  <NumBox label="from" value={settings.windFrom} show={fmt3} read={readHeading} onSet={(v) => set({ windFrom: v })} />
+                <div className="inav-side-row">
+                  <NumBox label="From" value={settings.windFrom} show={fmt3} read={readHeading} onSet={(v) => set({ windFrom: v })} />
                   <NumBox label="at" value={settings.windKt} show={String} read={readKnots} onSet={(v) => set({ windKt: v })} width={2} />
-                  <span className="inav-unit">knots</span>
-                </>
+                  <span className="inav-unit">kt</span>
+                </div>
               )}
-              {settings.wind === 'random' && <span className="inav-unit">new each task</span>}
-            </div>
-            <div className="inav-cluster">
-              <label className="inav-field">
-                <span>Start</span>
+              {settings.wind === 'random' && <span className="inav-unit">A new wind each task</span>}
+            </section>
+            <section className="inav-side-group">
+              <h3 className="inav-side-title">Map</h3>
+              <Check label="Sectional" checked={settings.chart} onChange={(v) => set({ chart: v })} />
+              <Check label="Spiderweb" checked={settings.spider} onChange={(v) => set({ spider: v })} />
+              <div className="inav-side-row">
+                <Check label="Track" checked={settings.showTrack} onChange={(v) => set({ showTrack: v })} />
+                <button type="button" className="inav-btn inav-btn--small" onClick={clearTrack}>Clear</button>
+              </div>
+              <div className="inav-side-row">
+                <span className="inav-unit">Start</span>
                 <select className="inav-select" value={settings.minD} onChange={(e) => set({ minD: Number(e.target.value) })} aria-label="Nearest start, NM from the VOR">
                   {MIN_D.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
-              </label>
-              <label className="inav-field">
-                <span>to</span>
+                <span className="inav-unit">to</span>
                 <select className="inav-select" value={settings.maxD} onChange={(e) => set({ maxD: Number(e.target.value) })} aria-label="Farthest start, NM from the VOR">
                   {MAX_D.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
-              </label>
-              <span className="inav-unit">NM from {VOR.ident}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="inav-stage">
-        <div className="inav-scope">
-          <NavMap
-            task={task}
-            s={s}
-            track={track}
-            tas={s.tas}
-            chart={settings.chart}
-            spider={settings.spider}
-            showTrack={settings.showTrack}
-            onMove={playing ? null : (p) => slew({ x: p.x, y: p.y })}
-          />
-          <Hsi
-            s={s}
-            course={course}
-            bug={bug}
-            gs={gs}
-            track={gTrack}
-            wind={wind}
-            hints={hints}
-            task={task}
-            arcLo={arcLo.current.lo}
-            onSlew={playing ? null : (h) => slew({ hdg: h })}
-            onPick={{ heading: playing ? undefined : focus(headingBox), course: focus(courseBox), bug: focus(bugBox) }}
-          />
-        </div>
+                <span className="inav-unit">NM from {VOR.ident}</span>
+              </div>
+            </section>
+            <Hints settings={settings} set={set} hasFix={hasFix} />
+          </aside>
         </div>
       </div>
     </div>
