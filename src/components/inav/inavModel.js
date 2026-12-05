@@ -141,6 +141,63 @@ export function holdPattern({ fix, inbound, right }, tas, legSec = 60) {
   return pts;
 }
 
+// The holding entry for an aircraft reaching the fix on `hdg` (AIM 5-3-8, the 70° line): direct,
+// parallel or teardrop, and its no-wind path from the fix until it is inbound at the fix again.
+export function holdEntry({ fix, inbound, right }, hdg, tas) {
+  const side = right ? 1 : -1;
+  let a = angleDiff(hdg, inbound) * side;
+  if (a === -180) a = 180;
+  const kind = a > 70 ? 'parallel' : a <= -110 ? 'teardrop' : 'direct';
+  const u = { x: Math.sin(inbound * RAD), y: Math.cos(inbound * RAD) };
+  let s = { x: fix.x, y: fix.y, hdg, rate: 0, tas, t: 0 };
+  const pts = [{ x: s.x, y: s.y }];
+  const push = () => pts.push({ x: s.x, y: s.y });
+  const turn = (to, dir) => {
+    let left = norm360(dir * (to - s.hdg));
+    s = { ...s, rate: dir * SRT };
+    while (left > 1e-6) {
+      const d = Math.min(left, 10);
+      s = step(s, d / SRT);
+      left -= d;
+      push();
+    }
+    s = { ...s, hdg: norm360(to), rate: 0 };
+  };
+  const shortest = (to) => (angleDiff(to, s.hdg) >= 0 ? 1 : -1);
+  const straight = (sec) => { s = step({ ...s, rate: 0 }, sec); push(); };
+  const toFix = () => {
+    for (let i = 0; i < 400; i += 1) {
+      const along = (fix.x - s.x) * u.x + (fix.y - s.y) * u.y;
+      if (distance(s, fix) < 0.05 || along < 0) break;
+      s = step({ ...s, hdg: bearing(s, fix), rate: 0 }, 2);
+      push();
+    }
+    pts.push({ ...fix });
+  };
+  const out = inbound + 180;
+  if (kind === 'direct') {
+    turn(out, side);
+    straight(60);
+    turn(inbound, side);
+  } else if (kind === 'teardrop') {
+    const h = out - 30 * side;
+    turn(h, shortest(h));
+    straight(60);
+    turn(inbound, side);
+  } else {
+    turn(out, shortest(out));
+    straight(60);
+    turn(inbound - 45 * side, -side);
+    // On to the inbound course, then along it.
+    const cross = () => (s.x - fix.x) * u.y - (s.y - fix.y) * u.x;
+    const sign = Math.sign(cross());
+    for (let i = 0; i < 300 && Math.sign(cross()) === sign; i += 1) straight(2);
+    turn(inbound, side);
+  }
+  toFix();
+  return { kind, points: pts };
+}
+
 const CARDINALS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
 export const cardinal = (b) => CARDINALS[Math.round(norm360(b) / 45) % 8];
 
@@ -170,16 +227,34 @@ export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.rando
 
   if (kind === 'arcing') {
     const dme = Math.max(Math.round(between(Math.max(lo, 6), Math.max(hi, 7), random)), 4);
-    const outbound = random() < 0.6;
-    const r0 = intBetween(1, 360, random);
-    const d0 = outbound ? Math.max(1.5, dme - between(3, 6, random)) : dme + between(3, 6, random);
     const clockwise = random() < 0.5;
-    const radial = heading360(r0 + (clockwise ? 1 : -1) * intBetween(5, 12, random) * 10);
+    const turn = clockwise ? 1 : -1;
+    const arcText = (r) => `Arc ${clockwise ? 'clockwise' : 'counterclockwise'} at ${dme} DME to the ${fmt3(r)} radial.`;
+    if (random() < 0.5) {
+      // Off a radial: tracking it, in or out, to the arc.
+      const outbound = random() < 0.6;
+      const r0 = intBetween(1, 360, random);
+      const d0 = outbound ? Math.max(1.5, dme - between(3, 6, random)) : dme + between(3, 6, random);
+      const radial = heading360(r0 + turn * intBetween(5, 12, random) * 10);
+      return {
+        kind,
+        start: { ...pointOn(r0, d0), hdg: heading360(outbound ? r0 : r0 + 180) },
+        startRadial: heading360(r0), dme, clockwise, radial,
+        clearance: `Track ${outbound ? 'outbound' : 'inbound'} on the ${fmt3(r0)} radial. ${arcText(radial)}`,
+      };
+    }
+    // Off a fix: point to point to a fix on the arc, then the arc from it.
+    let entry;
+    let fix;
+    for (let i = 0; i < 200; i += 1) {
+      entry = heading360(startRadial + intBetween(40, 140, random) * (random() < 0.5 ? -1 : 1));
+      fix = pointOn(entry, dme);
+      if (distance(start, fix) >= 4) break;
+    }
+    const radial = heading360(entry + turn * intBetween(5, 12, random) * 10);
     return {
-      kind,
-      start: { ...pointOn(r0, d0), hdg: heading360(outbound ? r0 : r0 + 180) },
-      startRadial: heading360(r0), dme, clockwise, radial,
-      clearance: `${outbound ? `Track outbound on the ${fmt3(r0)} radial. ` : `Track inbound on the ${fmt3(r0)} radial. `}Arc ${clockwise ? 'clockwise' : 'counterclockwise'} at ${dme} DME to the ${fmt3(radial)} radial.`,
+      kind, start, fix, fixRadial: entry, fixDme: dme, startRadial: entry, dme, clockwise, radial,
+      clearance: `Proceed direct to the ${fmt3(entry)}/${dme}. ${arcText(radial)}`,
     };
   }
 

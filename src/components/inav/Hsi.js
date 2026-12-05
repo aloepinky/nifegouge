@@ -23,11 +23,15 @@ const RAD = Math.PI / 180;
 const at = (deg, r) => [r * Math.sin(deg * RAD), -r * Math.cos(deg * RAD)];
 const LABELS = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' };
 
-// The compass card's fixed parts: 5° ticks, longer at 10°, and the labels every 30° in place of
-// a tick (NATOPS p. 1-116). Built once; the card group rotates.
+// The compass card's fixed parts: 5° ticks, longer at 10°, and the labels every 30° inside their
+// long ticks (NATOPS p. 1-116). Built once; the card group rotates.
 const CARD = (() => {
   const out = [];
   for (let d = 0; d < 360; d += 5) {
+    const len = d % 10 === 0 ? 15 : 8;
+    const [x1, y1] = at(d, R);
+    const [x2, y2] = at(d, R - len);
+    out.push(<line key={`t${d}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={WHITE} strokeWidth={2} />);
     if (d % 30 === 0) {
       const [x, y] = at(d, R - 32);
       out.push(
@@ -35,11 +39,6 @@ const CARD = (() => {
           {LABELS[d] || String(d / 10)}
         </text>,
       );
-    } else {
-      const len = d % 10 === 0 ? 15 : 8;
-      const [x1, y1] = at(d, R);
-      const [x2, y2] = at(d, R - len);
-      out.push(<line key={`t${d}`} x1={x1} y1={y1} x2={x2} y2={y2} stroke={WHITE} strokeWidth={2} />);
     }
   }
   return out;
@@ -266,10 +265,10 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
           <path d={BUG} transform={`rotate(${bug})`} fill={MAGENTA} />
           {windOn && <path d={`M0 ${-R - 9}l5 8-5 8-5-8Z`} transform={`rotate(${track})`} fill={ORANGE} />}
           {hints.arc && arcLo != null && <HeadingArc lo={arcLo} />}
-          {hints.ruler && <Ruler angle={course} turn={course - hdg} />}
-          {hints.ruler && <Ruler angle={radial} turn={radial - hdg} />}
           <Pointer1 angle={radial + 180} />
           <Cdi angle={course} dots={dots} to={to} />
+          {hints.ruler && <Ruler angle={course} turn={course - hdg} />}
+          {hints.ruler && <Ruler angle={radial} turn={radial - hdg} />}
           {hints.pencil && task.fix && <Pencil ac={s} fix={task.fix} />}
         </g>
         {/* The aircraft symbol: fixed at the centre, always pointing up. */}

@@ -1030,9 +1030,15 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   only with wind. The heading readout's digits are one size (the user). VOR deviation is 5° a
   dot (inferred from the FTI's localizer "1.25° per dot, 4 times more sensitive"). Clicking CRS,
   the heading bug caption or the heading readout focuses its box.
-- Hints, folded behind a button: ruler on needles (eighths, quarters labelled), the pencil
-  (aircraft to fix only; a line through the centre gives the answer away, the user), the 20°
-  arc. Yellow, which NATOPS doesn't use. Sectional, spiderweb and track are map options, not hints.
+- Hints, folded in the right column, all off again with each new task and none on Radial
+  Intercepts (the user): ruler on needles (eighths, quarters labelled, drawn over the needles),
+  the pencil (aircraft to fix only; a line through the centre gives the answer away, the user),
+  the 20° arc, and on Holding the holding pattern and the entry (`holdEntry`, AIM 5-3-8's 70°
+  line, from the heading to the fix, kept inside 2 NM). Yellow on the HSI, which NATOPS doesn't
+  use. Sectional, spiderweb, track and magnetic or true north up are map options, not hints;
+  Hide map sits at the map's top right.
+- Arcing starts half the time tracking a radial to the arc, half with a point to point to a fix
+  on the arc (the user).
 - The map is the VOR's magnetic north up. The sectional is the site's own seamless join of the
   FAA's San Antonio and Brownsville GeoTIFFs at 28° N (`tools/inav-sectional.py`, numpy and
   Pillow, no GDAL; writes `public/inav/crp-sectional.webp` and `inav/sectionalImage.js` with

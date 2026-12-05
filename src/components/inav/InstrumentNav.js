@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import Hsi from './Hsi';
 import NavMap from './NavMap';
 import {
-  RATES, SRT, VOR, extentOf, fmt3, groundTrack, heading360, hintArc, pencil, scenario, step,
+  RATES, SRT, distance, extentOf, fmt3, groundTrack, heading360, hintArc, holdEntry, pencil, scenario, step,
 } from './inavModel';
 
 // Instrument Navigation (/primary/inav/:tab): radial intercepts, point to point, arcing and
@@ -27,9 +27,24 @@ const TRACK_MAX = 20000;
 const DEFAULTS = {
   speed: 1, tas: 180, minD: 5, maxD: 20,
   wind: 'off', windFrom: 270, windKt: 15,
-  ruler: false, pencil: false, arc: false,
-  chart: true, spider: false, showTrack: true,
+  chart: true, spider: false, showTrack: true, north: 'magnetic', showMap: true,
 };
+
+// The hints there are on each tab; all start off with each new task.
+const HINTS = {
+  intercepts: [],
+  point: ['ruler', 'pencil', 'arc'],
+  arcing: ['ruler', 'pencil', 'arc'],
+  holding: ['ruler', 'pencil', 'arc', 'pattern', 'entry'],
+};
+const HINT_LABELS = {
+  ruler: 'Ruler on needles',
+  pencil: 'Pencil to the fix',
+  arc: '20° arc holding the heading',
+  pattern: 'Holding pattern',
+  entry: 'Entry',
+};
+const NO_HINTS = {};
 const STORE = 'inavSettings';
 
 function loadSettings() {
@@ -45,11 +60,11 @@ function loadSettings() {
 }
 
 const TURNS = [
-  { rate: -SRT, label: 'Left SRT' },
-  { rate: -SRT / 2, label: 'Left ½' },
+  { rate: -SRT, label: 'L SRT' },
+  { rate: -SRT / 2, label: 'L ½' },
   { rate: 0, label: 'Level' },
-  { rate: SRT / 2, label: 'Right ½' },
-  { rate: SRT, label: 'Right SRT' },
+  { rate: SRT / 2, label: 'R ½' },
+  { rate: SRT, label: 'R SRT' },
 ];
 
 const clock = (sec) => {
@@ -113,11 +128,12 @@ function Check({ label, checked, onChange, disabled, title }) {
   );
 }
 
-// The hints, folded under their heading in the right column.
-function Hints({ settings, set, hasFix }) {
+// The hints, folded under their heading in the right column. Those that need a fix are greyed
+// on a task without one (arcing off a radial).
+function Hints({ kinds, hints, setHints, hasFix }) {
   const [open, setOpen] = useState(false);
-  const noFix = 'Point-to-Point and Holding only';
-  const on = [settings.ruler, settings.pencil && hasFix, settings.arc && hasFix].filter(Boolean).length;
+  const needsFix = (k) => k === 'pencil' || k === 'arc';
+  const on = kinds.filter((k) => hints[k] && (hasFix || !needsFix(k))).length;
   return (
     <section className="inav-side-group">
       <button type="button" className="inav-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -126,9 +142,16 @@ function Hints({ settings, set, hasFix }) {
       </button>
       {open && (
         <div className="inav-side-list">
-          <Check label="Ruler on needles" checked={settings.ruler} onChange={(v) => set({ ruler: v })} />
-          <Check label="Pencil to the fix" checked={settings.pencil} onChange={(v) => set({ pencil: v })} disabled={!hasFix} title={hasFix ? undefined : noFix} />
-          <Check label="20° arc holding the heading" checked={settings.arc} onChange={(v) => set({ arc: v })} disabled={!hasFix} title={hasFix ? undefined : noFix} />
+          {kinds.map((k) => (
+            <Check
+              key={k}
+              label={HINT_LABELS[k]}
+              checked={!!hints[k]}
+              onChange={(v) => setHints({ ...hints, [k]: v })}
+              disabled={needsFix(k) && !hasFix}
+              title={needsFix(k) && !hasFix ? 'Only with a fix to fly to' : undefined}
+            />
+          ))}
         </div>
       )}
     </section>
@@ -156,6 +179,7 @@ function Trainer({ active }) {
   const [s, setS] = useState(() => ({ ...task.start, rate: 0, tas: settings.tas, t: 0 }));
   const [track, setTrack] = useState(() => [{ x: task.start.x, y: task.start.y }]);
   const [watch, setWatch] = useState({ running: false, base: 0, acc: 0 });
+  const [hintOn, setHintOn] = useState(NO_HINTS);
   const headingBox = useRef(null);
   const courseBox = useRef(null);
   const bugBox = useRef(null);
@@ -187,6 +211,7 @@ function Trainer({ active }) {
   const fresh = useCallback(() => {
     const t = newTask(active.kind, settings);
     setTask(t);
+    setHintOn(NO_HINTS);
     begin(t, settings.tas);
   }, [active.kind, settings, begin]);
 
@@ -274,11 +299,28 @@ function Trainer({ active }) {
   if (task.fix) arcLo.current.lo = hintArc(arcLo.current.lo, pencil(s, task.fix).heading);
 
   const hasFix = !!task.fix;
+  const kinds = HINTS[active.kind];
+  const hinted = (k) => kinds.includes(k) && !!hintOn[k];
   const hints = {
-    ruler: settings.ruler,
-    pencil: settings.pencil && hasFix,
-    arc: settings.arc && hasFix,
+    ruler: hinted('ruler'),
+    pencil: hinted('pencil') && hasFix,
+    arc: hinted('arc') && hasFix,
+    pattern: hinted('pattern'),
+    entry: hinted('entry'),
   };
+
+  // The holding entry for the heading the aircraft would reach the fix on, kept once it is
+  // within 2 NM of the fix so it does not swing about overhead.
+  const entryRef = useRef({ task: null, hdg: null });
+  if (entryRef.current.task !== task) entryRef.current = { task, hdg: null };
+  if (task.hold && (entryRef.current.hdg == null || distance(s, task.fix) > 2)) {
+    entryRef.current.hdg = pencil(s, task.fix).heading;
+  }
+  const entry = useMemo(
+    () => (hints.entry && task.hold ? holdEntry(task.hold, entryRef.current.hdg, s.tas) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [hints.entry, task, Math.round(entryRef.current.hdg || 0), s.tas],
+  );
   const watchTime = watch.acc + (watch.running ? s.t - watch.base : 0);
   const focus = (box) => () => { if (box.current) box.current.focus(); };
 
@@ -336,7 +378,7 @@ function Trainer({ active }) {
               <NumBox ref={courseBox} label="Course" value={course} show={fmt3} read={readHeading} onSet={setCourse} big />
             </section>
             <section className="inav-turn" role="group" aria-label="Rate of turn">
-              {[TURNS.slice(0, 2), TURNS.slice(2, 3), TURNS.slice(3)].map((row) => (
+              {[[TURNS[1], TURNS[0]], [TURNS[2]], [TURNS[3], TURNS[4]]].map((row) => (
                 <div key={row[0].rate} className="inav-turn-row">
                   {row.map((x) => (
                     <button key={x.rate} type="button" className="inav-btn inav-btn--turn" aria-pressed={s.rate === x.rate} onClick={() => setRate(x.rate)}>
@@ -350,16 +392,26 @@ function Trainer({ active }) {
 
           <div className="inav-stage">
             <div className="inav-scope">
-              <NavMap
-                task={task}
-                s={s}
-                track={track}
-                tas={s.tas}
-                chart={settings.chart}
-                spider={settings.spider}
-                showTrack={settings.showTrack}
-                onMove={playing ? null : (p) => slew({ x: p.x, y: p.y })}
-              />
+              <div className={settings.showMap ? 'inav-map-wrap' : 'inav-map-wrap inav-map-wrap--hidden'}>
+                {settings.showMap && (
+                  <NavMap
+                    task={task}
+                    s={s}
+                    track={track}
+                    tas={s.tas}
+                    chart={settings.chart}
+                    spider={settings.spider}
+                    showTrack={settings.showTrack}
+                    trueNorth={settings.north === 'true'}
+                    hints={hints}
+                    entry={entry}
+                    onMove={playing ? null : (p) => slew({ x: p.x, y: p.y })}
+                  />
+                )}
+                <button type="button" className="inav-btn inav-btn--small inav-map-toggle" onClick={() => set({ showMap: !settings.showMap })}>
+                  {settings.showMap ? 'Hide map' : 'Show map'}
+                </button>
+              </div>
               <Hsi
                 s={s}
                 course={course}
@@ -412,10 +464,16 @@ function Trainer({ active }) {
                   <span className="inav-unit">kt</span>
                 </div>
               )}
-              {settings.wind === 'random' && <span className="inav-unit">A new wind each task</span>}
             </section>
             <section className="inav-side-group">
               <h3 className="inav-side-title">Map</h3>
+              <div className="inav-side-row">
+                <span className="inav-unit">Up</span>
+                <select className="inav-select" value={settings.north} onChange={(e) => set({ north: e.target.value })} aria-label="Map orientation">
+                  <option value="magnetic">Magnetic north</option>
+                  <option value="true">True north</option>
+                </select>
+              </div>
               <Check label="Sectional" checked={settings.chart} onChange={(v) => set({ chart: v })} />
               <Check label="Spiderweb" checked={settings.spider} onChange={(v) => set({ spider: v })} />
               <div className="inav-side-row">
@@ -423,7 +481,7 @@ function Trainer({ active }) {
                 <button type="button" className="inav-btn inav-btn--small" onClick={clearTrack}>Clear</button>
               </div>
               <div className="inav-side-row">
-                <span className="inav-unit">Start</span>
+                <span className="inav-unit">Start DME</span>
                 <select className="inav-select" value={settings.minD} onChange={(e) => set({ minD: Number(e.target.value) })} aria-label="Nearest start, NM from the VOR">
                   {MIN_D.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
@@ -431,10 +489,10 @@ function Trainer({ active }) {
                 <select className="inav-select" value={settings.maxD} onChange={(e) => set({ maxD: Number(e.target.value) })} aria-label="Farthest start, NM from the VOR">
                   {MAX_D.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
-                <span className="inav-unit">NM from {VOR.ident}</span>
+                <span className="inav-unit">NM</span>
               </div>
             </section>
-            <Hints settings={settings} set={set} hasFix={hasFix} />
+            {kinds.length > 0 && <Hints kinds={kinds} hints={hintOn} setHints={setHintOn} hasFix={hasFix} />}
           </aside>
         </div>
       </div>

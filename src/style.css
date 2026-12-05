@@ -13175,6 +13175,34 @@ button.epl-modal-close:hover {
   stroke-dasharray: 10 6;
 }
 
+.inav-halo--entry {
+  stroke-width: 6;
+}
+
+.inav-line--entry {
+  stroke: #0a6d8a;
+  stroke-width: 2.5;
+  stroke-dasharray: 5 4;
+}
+
+.inav-map-entry {
+  fill: #0a6d8a;
+}
+
+.inav-map-wrap {
+  position: relative;
+}
+
+.inav-map-wrap--hidden {
+  min-height: 34px;
+}
+
+.inav-map-toggle {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
 .inav-line--track {
   stroke: #d1006f;
   stroke-width: 3;

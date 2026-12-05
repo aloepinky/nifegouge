@@ -2,7 +2,7 @@ import React, { useMemo, useRef } from 'react';
 import { VOR, dmeOf, holdPattern, pointOn } from './inavModel';
 import SECTIONAL_IMAGE from './sectionalImage';
 
-// The map above the HSI: the VOR's magnetic north up, NM units with y flipped, the station at
+// The map above the HSI: magnetic north up (the VOR's), or true north up, NM units with y flipped, the station at
 // the centre. Under it, optionally, the FAA VFR sectional round CRP, turned by the VOR's
 // declination so its printed compass rose agrees with the radials drawn over it. The sectional
 // is our own seamless join of the San Antonio and Brownsville charts (tools/inav-sectional.py);
@@ -57,10 +57,10 @@ function chartTiles(E) {
   return tiles;
 }
 
-function Chart({ E }) {
+function Chart({ E, turn }) {
   const tiles = useMemo(() => chartTiles(E), [E]);
   return (
-    <g transform={`rotate(${-VOR.declination})`} className="inav-map-chart">
+    <g transform={`rotate(${turn})`} className="inav-map-chart">
       {tiles.map((t) => (
         <image key={t.key} href={`${SECTIONAL}/${t.key}`} x={t.x} y={t.y} width={t.w + 0.01} height={t.h + 0.01} preserveAspectRatio="none" />
       ))}
@@ -87,7 +87,7 @@ function Haloed({ kind, children }) {
   );
 }
 
-function Spiderweb({ E }) {
+function Spiderweb({ E, up }) {
   const reach = E * ASPECT * 1.5;
   const major = [];
   const minor = [];
@@ -98,14 +98,14 @@ function Spiderweb({ E }) {
     if (r % 30 === 0) {
       major.push(line);
       const lp = pointOn(r, E * 0.9);
-      labels.push(<text key={`t${r}`} x={lp.x} y={-lp.y} className="inav-web-label" fontSize={E * 0.05} strokeWidth={E * 0.014} textAnchor="middle" dominantBaseline="central">{String(r).padStart(3, '0')}</text>);
+      labels.push(<text key={`t${r}`} x={lp.x} y={-lp.y} transform={`rotate(${up} ${lp.x} ${-lp.y})`} className="inav-web-label" fontSize={E * 0.05} strokeWidth={E * 0.014} textAnchor="middle" dominantBaseline="central">{String(r).padStart(3, '0')}</text>);
     } else {
       minor.push(line);
     }
   }
   for (let d = 5; d <= reach; d += 5) {
     major.push(<circle key={`d${d}`} r={d} fill="none" vectorEffect="non-scaling-stroke" />);
-    if (d < E) labels.push(<text key={`dt${d}`} x={0.3} y={-d - 0.3} className="inav-web-label" fontSize={E * 0.045} strokeWidth={E * 0.014}>{d}</text>);
+    if (d < E) labels.push(<text key={`dt${d}`} x={0.3} y={-d - 0.3} transform={`rotate(${up} 0 ${-d})`} className="inav-web-label" fontSize={E * 0.045} strokeWidth={E * 0.014}>{d}</text>);
   }
   return (
     <g>
@@ -116,7 +116,7 @@ function Spiderweb({ E }) {
   );
 }
 
-function Task({ task, tas, E }) {
+function Task({ task, tas, E, hints, entry }) {
   const far = E * ASPECT * 1.5;
   let lines = null;
   if (task.kind === 'intercepts') {
@@ -130,13 +130,18 @@ function Task({ task, tas, E }) {
         <line x1={0} y1={0} x2={end.x} y2={-end.y} vectorEffect="non-scaling-stroke" />
       </>
     );
-  } else if (task.hold) {
+  } else if (task.hold && hints.pattern) {
     lines = <polyline points={holdPattern(task.hold, tas).map(sv).join(' ')} fill="none" vectorEffect="non-scaling-stroke" />;
   }
   const s = E * 0.05;
   return (
     <g>
       {lines && <Haloed kind="task">{lines}</Haloed>}
+      {entry && (
+        <Haloed kind="entry">
+          <polyline points={entry.points.map(sv).join(' ')} fill="none" vectorEffect="non-scaling-stroke" />
+        </Haloed>
+      )}
       {task.fixDme > 0 && <path d={`M${task.fix.x} ${-task.fix.y - s}l${s * 0.9} ${s * 1.55}h${-s * 1.8}Z`} className="inav-map-fix" vectorEffect="non-scaling-stroke" />}
     </g>
   );
@@ -172,7 +177,9 @@ function T6B() {
   );
 }
 
-export default function NavMap({ task, s, track, tas, spider, showTrack, chart, onMove }) {
+const ENTRY_NAMES = { direct: 'Direct entry', parallel: 'Parallel entry', teardrop: 'Teardrop entry' };
+
+export default function NavMap({ task, s, track, tas, spider, showTrack, chart, trueNorth, hints, entry, onMove }) {
   const svg = useRef(null);
   const dragging = useRef(false);
   const E = useMemo(() => {
@@ -182,13 +189,18 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, chart, 
     return d > base ? Math.ceil(d / 5) * 5 : base;
   }, [task, s]);
   const Wd = E * ASPECT;
+  // True north up turns everything drawn in the VOR's (magnetic) frame by the declination; the
+  // chart, printed to true north, is then upright.
+  const up = trueNorth ? VOR.declination : 0;
 
   const toWorld = (e) => {
     const pt = svg.current.createSVGPoint();
     pt.x = e.clientX;
     pt.y = e.clientY;
     const p = pt.matrixTransform(svg.current.getScreenCTM().inverse());
-    return { x: p.x, y: -p.y };
+    // Back from the screen's north to the VOR's.
+    const a = -up * RAD;
+    return { x: p.x * Math.cos(a) - p.y * Math.sin(a), y: -(p.x * Math.sin(a) + p.y * Math.cos(a)) };
   };
   const down = (e) => {
     if (!onMove) return;
@@ -196,7 +208,7 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, chart, 
     dragging.current = true;
   };
   const move = (e) => { if (dragging.current && onMove) onMove(toWorld(e)); };
-  const up = () => { dragging.current = false; };
+  const release = () => { dragging.current = false; };
 
   const vs = E * 0.045; // the VORTAC's radius
   const ps = E * 0.1; // the aircraft's half-length
@@ -204,9 +216,10 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, chart, 
   return (
     <svg ref={svg} viewBox={`${-Wd} ${-E} ${2 * Wd} ${2 * E}`} className={chart ? 'inav-map inav-map--chart' : 'inav-map'} role="img" aria-label={`Map: ${VOR.ident} VORTAC, the task and the aircraft`}>
       <rect x={-Wd} y={-E} width={2 * Wd} height={2 * E} className="inav-map-bg" />
-      {chart && <Chart E={E} />}
-      {spider && <Spiderweb E={E} />}
-      <Task task={task} tas={tas} E={E} />
+      {chart && <Chart E={E} turn={up - VOR.declination} />}
+      <g transform={`rotate(${up})`}>
+      {spider && <Spiderweb E={E} up={-up} />}
+      <Task task={task} tas={tas} E={E} hints={hints} entry={entry} />
       {showTrack && track.length > 1 && (
         <Haloed kind="track">
           <polyline points={track.map(sv).join(' ')} fill="none" vectorEffect="non-scaling-stroke" />
@@ -217,18 +230,26 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, chart, 
         <path d={VORTAC_HEX} className="inav-map-vor-hex" vectorEffect="non-scaling-stroke" />
         <circle r={0.16} className="inav-map-vor-tab" />
       </g>
+      </g>
       <text x={vs * 1.9} y={-vs * 1.4} className="inav-map-ident" fontSize={E * 0.05} strokeWidth={E * 0.012}>{VOR.ident}</text>
       <g
-        transform={`translate(${s.x} ${-s.y}) rotate(${s.hdg}) scale(${ps})`}
+        transform={`rotate(${up}) translate(${s.x} ${-s.y}) rotate(${s.hdg}) scale(${ps})`}
         className={onMove ? 'inav-map-plane inav-map-plane--drag' : 'inav-map-plane'}
         onPointerDown={down}
         onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
+        onPointerUp={release}
+        onPointerCancel={release}
       >
         <circle r={1.3} fill="transparent" />
         <T6B />
       </g>
+      {entry && (() => {
+        const f = task.fix;
+        const a = up * RAD;
+        const x = f.x * Math.cos(a) + f.y * Math.sin(a);
+        const y = -(-f.x * Math.sin(a) + f.y * Math.cos(a));
+        return <text x={x + E * 0.06} y={y + E * 0.12} className="inav-map-ident inav-map-entry" fontSize={E * 0.05} strokeWidth={E * 0.012}>{ENTRY_NAMES[entry.kind]}</text>;
+      })()}
       {chart && <text x={-Wd + E * 0.03} y={E * 0.96} className="inav-map-credit" fontSize={E * 0.035} strokeWidth={E * 0.01}>{`Chart: FAA VFR sectional, ${SECTIONAL_IMAGE.edition}`}</text>}
     </svg>
   );

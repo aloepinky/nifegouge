@@ -1,6 +1,6 @@
 import {
   SRT, angleDiff, bearing, cdi, distance, dmeOf, extentOf, fmt3, groundTrack, heading360, hintArc,
-  holdPattern, norm360, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
+  holdEntry, holdPattern, norm360, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
 } from './inavModel';
 
 const close = (a, b, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
@@ -194,4 +194,46 @@ describe('holding pattern', () => {
     close(last.x, 0);
     close(last.y, 0);
   });
+});
+
+describe('holding entries', () => {
+  const hold = { fix: { x: 0, y: 0 }, inbound: 360, right: true };
+  test.each([
+    [360, 'direct'], [69, 'direct'], [251, 'direct'], [71, 'parallel'], [100, 'parallel'], [180, 'parallel'], [181, 'teardrop'], [249, 'teardrop'],
+  ])('right turns, inbound 360, arriving on %i: %s', (hdg, kind) => {
+    expect(holdEntry(hold, hdg, 180).kind).toBe(kind);
+  });
+  test('left turns mirror right', () => {
+    expect(holdEntry({ ...hold, right: false }, 289, 180).kind).toBe('parallel');
+    expect(holdEntry({ ...hold, right: false }, 179, 180).kind).toBe('teardrop');
+  });
+  test.each([0, 90, 150, 200, 300])('arriving on %i, the path ends at the fix', (hdg) => {
+    const { points } = holdEntry(hold, hdg, 180);
+    close(points[points.length - 1].x, 0);
+    close(points[points.length - 1].y, 0);
+    expect(points.length).toBeGreaterThan(10);
+  });
+  test('a parallel entry goes out along the course and turns back through the holding side', () => {
+    const { points } = holdEntry(hold, 180, 180);
+    expect(Math.min(...points.map((p) => p.y))).toBeLessThan(-2.5);
+    expect(Math.max(...points.map((p) => p.x))).toBeGreaterThan(1.5);
+  });
+  test('a teardrop goes out on the holding side', () => {
+    const { points } = holdEntry(hold, 210, 180);
+    expect(Math.max(...points.map((p) => p.x))).toBeGreaterThan(0.5);
+  });
+});
+
+test('arcing: half off a fix on the arc, half off a radial', () => {
+  const rnd = seeded(23);
+  const tasks = Array.from({ length: 100 }, () => scenario('arcing', { minD: 5, maxD: 15 }, rnd));
+  const offFix = tasks.filter((t) => t.fix);
+  const offRadial = tasks.filter((t) => !t.fix);
+  expect(offFix.length).toBeGreaterThan(20);
+  expect(offRadial.length).toBeGreaterThan(20);
+  offFix.forEach((t) => {
+    close(dmeOf(t.fix), t.dme);
+    expect(t.clearance).toMatch(/^Proceed direct to the \d{3}\/\d+\. Arc /);
+  });
+  offRadial.forEach((t) => expect(t.clearance).toMatch(/^Track (in|out)bound on the \d{3} radial\. Arc /));
 });
