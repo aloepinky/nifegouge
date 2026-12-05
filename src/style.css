@@ -13500,7 +13500,7 @@ button.epl-modal-close:hover {
   }
 
   .inav-transport {
-    order: 2;
+    order: 3;
   }
 
   .inav-transport .inav-side-row {
@@ -13534,7 +13534,7 @@ button.epl-modal-close:hover {
   }
 
   .inav-turn {
-    order: 3;
+    order: 2;
     flex-direction: row;
   }
 

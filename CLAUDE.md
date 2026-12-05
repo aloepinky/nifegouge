@@ -1081,8 +1081,8 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   `cqh` as 0. The page itself grows with the side columns (a fixed page height let the hints
   run over the footer). Three columns or one, nothing
   between (the user: two columns read badly): under 900 px one column, at most 680 px wide:
-  task bar, clearance, map, HSI, Play/Restart, the turn on one row (L SRT, L ½, Level, R ½,
-  R SRT), the three headings, the clock, then speed, wind, map and hints folded behind one button (the side columns
+  task bar, clearance, map, HSI, the turn on one row (L SRT, L ½, Level, R ½, R SRT),
+  Play/Restart, the three headings, the clock, then speed, wind, map and hints folded behind one button (the side columns
   are `display: contents` there so their sections take `order`).
 - The HSI is an instrument face, dark in both themes; the menu is PSM's (`.inav-*`), never
   PFD-styled. Each tab mounts its own trainer (keyed). Settings: localStorage `inavSettings`.
