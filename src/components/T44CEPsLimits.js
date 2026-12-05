@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import { useNavigate } from 'react-router-dom';
 import T44CLimits from './T44C/T44CLimits';
 import VoiceChecklists from './T44C/VoiceChecklists';
 import { T44C_EPS, T44C_EP_NWC } from './T44C/t44cData';
@@ -38,9 +39,15 @@ import EPsLimitsShell from './epsLimits/EPsLimitsShell';
 // `nwc` is what gives this page its NWC buttons and its Auto NWC toggle, the way Primary has
 // them. A school with no NWC data passes nothing and simply has neither.
 
+// Each set of procedures is a tab of its own (the user, 2026-12-04), EP recognition as
+// Interactive EPs. The four share one drill (`T44CEPs`), so the engine model carries across.
+const SET_TABS = ['eps', 'hollywood', 'cases', 'interactive'];
 const TABS = [
-  { id: 'eps', label: 'EPs/Cockpit' },
+  { id: 'eps', label: 'EPs' },
   { id: 'limits', label: 'Limits' },
+  { id: 'hollywood', label: 'Hollywood' },
+  { id: 'cases', label: 'SSE Cases' },
+  { id: 'interactive', label: 'Interactive EPs' },
   // Reached only by its address, /t44c/eps-limits/voice (the user, 2026-11-12).
   { id: 'voice', label: 'Voice Checklists', hidden: true },
 ];
@@ -308,14 +315,14 @@ const setsWith = (recognition) => [
     label: 'EPs',
     eps: T44C_EPS,
     nwc: T44C_EP_NWC,
-    title: 'T-44C INTERACTIVE COCKPIT',
+    title: 'T-44C EPS',
     footnote: '* DENOTES CRITICAL ACTION MEMORY ITEMS · † REQUIRES CONCURRENCE OF BOTH PILOTS',
     extra: { label: 'All Memory Procedures', eps: T44C_MEMORY_NORMALS },
   },
   {
     // `crew`: a box beside the card for whoever does the open step (EPDrill).
     id: 'hollywood', label: 'Hollywood', eps: T44C_HOLLYWOOD, nwc: null, normal: true, read: true, sequential: true, crew: true,
-    title: 'T-44C INTERACTIVE COCKPIT', footnote: '* PERFORMED FROM MEMORY · # ABBREVIATED CHECKLIST ITEM',
+    title: 'T-44C HOLLYWOOD CHECKLISTS', footnote: '* PERFORMED FROM MEMORY · # ABBREVIATED CHECKLIST ITEM',
   },
   // The SSE cases (T44C/t44cCases.js), typed from memory like the EPs, with each
   // step's spoken call shown once the step is in (`calls`). Also opened from Engine Failure After
@@ -327,13 +334,13 @@ const setsWith = (recognition) => [
   // EP recognition (T44C/t44cRecognition.js): the gauges show a failure; say what failed and
   // which EP, then do it. Its own store draws the gauges, in place of the engine model.
   {
-    id: 'recognition', label: 'Recognition', eps: T44C_RECOGNITION, nwc: null, recognize: true, engine: recognition,
-    title: 'T-44C EP RECOGNITION', footnote: '* DENOTES CRITICAL ACTION MEMORY ITEMS · † REQUIRES CONCURRENCE OF BOTH PILOTS',
+    id: 'interactive', label: 'Interactive EPs', eps: T44C_RECOGNITION, nwc: null, recognize: true, engine: recognition,
+    title: 'T-44C INTERACTIVE EPS', footnote: '* DENOTES CRITICAL ACTION MEMORY ITEMS · † REQUIRES CONCURRENCE OF BOTH PILOTS',
     above: (api) => <RecognitionPick key={`${api.epId}-${api.resetKey}`} {...api} />,
   },
 ];
 
-function T44CEPs(game) {
+function T44CEPs({ setId, onSet, ...game }) {
   // One model for the page, so a start carries on into the Abnormal Start EP and back.
   const [engine] = useState(createT44CEngine);
   useEffect(() => () => engine.dispose(), [engine]);
@@ -346,6 +353,8 @@ function T44CEPs(game) {
       engine={engine}
       detours={DETOURS}
       sets={sets}
+      setId={setId}
+      onSet={onSet}
       aliases={T44C_ALIASES}
       sideWidth={[300, 300]}
       top={(api) => <MainPanel {...api} />}
@@ -357,6 +366,8 @@ function T44CEPs(game) {
 }
 
 function T44CEPsLimits() {
+  const navigate = useNavigate();
+  const onSet = (id) => navigate(`/t44c/eps-limits/${id}`);
   return (
     <EPsLimitsShell
       school="Advanced"
@@ -365,7 +376,8 @@ function T44CEPsLimits() {
       epsTab="eps"
       limitsTab="limits"
       renderTab={(tab, game) => (tab === 'limits' ? <T44CLimits {...game} />
-        : tab === 'voice' ? <VoiceChecklists /> : <T44CEPs {...game} />)}
+        : tab === 'voice' ? <VoiceChecklists />
+          : <T44CEPs {...game} setId={SET_TABS.includes(tab) ? tab : 'eps'} onSet={onSet} />)}
     />
   );
 }

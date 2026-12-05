@@ -851,7 +851,10 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   `GAUGES` there). Clicking a later step's control with nothing but such steps between does
   them too (EPDrill `lookAhead`), and only once that click is taken: a click the gauges refuse
   passes nothing. The elapsed time clock is operated, not a gauge.
-- **EP recognition** (`/t44c/eps-limits`, set **Recognition**, since 2026-12-04, the user): the
+- **The T-44C's sets are tabs** (since 2026-12-04, the user): EPs | Limits | Hollywood | SSE Cases |
+  Interactive EPs, one shared drill (`T44CEPs`, EPDrill `setId`/`onSet`, no Checklists dropdown);
+  a practice button switches tab. No tab or title says Cockpit.
+- **EP recognition** (`/t44c/eps-limits/interactive`, tab **Interactive EPs**, since 2026-12-04, the user): the
   poster shows a failure's gauges and lights, the student picks what failed, which side and which
   EP (`RecognitionPick` in `T44CEPsLimits.js`), then does the EP on the poster. Data
   `T44C/t44cRecognition.js` (tested), gauges `t44cRecognitionStore.js` (the engine store's face,

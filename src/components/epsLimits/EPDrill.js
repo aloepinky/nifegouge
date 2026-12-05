@@ -367,8 +367,13 @@ function ModeSelect({ sets, current, onPick }) {
 //
 // An EP's `practice` is the id of another set; its card then carries a button that switches to
 // that set ("Practice SSE Cases"). Hidden in a game, like every other way off the EPs.
-function EPDrill({ sets, isGameActive = false, ...props }) {
-  const [current, setCurrent] = useState(sets ? sets[0].id : null);
+//
+// A page that puts each set on its own tab (the T-44C's) passes `setId` and `onSet`: the set is
+// then the page's, the dropdown is not drawn, and a practice button asks the page to switch.
+function EPDrill({ sets, setId, onSet, isGameActive = false, ...props }) {
+  const [own, setOwn] = useState(sets ? sets[0].id : null);
+  const current = onSet ? setId : own;
+  const setCurrent = onSet || setOwn;
   const [full, setFull] = useState(null);
   const [withExtra, setWithExtra] = useState(false);
   if (!sets) return <Drill {...props} isGameActive={isGameActive} />;
@@ -385,7 +390,7 @@ function EPDrill({ sets, isGameActive = false, ...props }) {
         open: setCurrent,
         labelOf: (setId) => `Practice ${(sets.find((s) => s.id === setId) || {}).label || ''}`,
       }}
-      modes={isGameActive ? null : <ModeSelect sets={sets} current={set.id} onPick={setCurrent} />} />
+      modes={isGameActive || onSet ? null : <ModeSelect sets={sets} current={set.id} onPick={setCurrent} />} />
   );
 }
 
