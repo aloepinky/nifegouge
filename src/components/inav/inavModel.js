@@ -29,6 +29,10 @@ export const angleDiff = (a, b) => norm360(a - b + 180) - 180;
 export const bearing = (from, to) => norm360(Math.atan2(to.x - from.x, to.y - from.y) / RAD);
 export const distance = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 
+// The station: Corpus Christi VORTAC. Its radials are set to the 9° E variation of 1965, which
+// is how the sectional prints its compass rose.
+export const VOR = { ident: 'CRP', name: 'Corpus Christi', freq: '115.5', lat: 27.903766, lon: -97.444881, declination: 9 };
+
 const ORIGIN = { x: 0, y: 0 };
 export const radialOf = (p) => bearing(ORIGIN, p);
 export const dmeOf = (p) => distance(ORIGIN, p);
@@ -179,13 +183,15 @@ export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.rando
     };
   }
 
-  // A fix to fly to, at least 4 NM from the start.
+  // A fix to fly to, at least 4 NM from the start and 40° to 140° of radial away, so the head of
+  // the bearing pointer and the head of the course pointer are well apart: never a fix along the
+  // radial the aircraft is on, nor across the station on its reciprocal.
   let fixRadial;
   let fixDme;
   let fix;
   const atStation = kind === 'holding' && random() < 0.25;
-  for (let i = 0; i < 50; i += 1) {
-    fixRadial = intBetween(1, 360, random);
+  for (let i = 0; i < 200; i += 1) {
+    fixRadial = heading360(startRadial + intBetween(40, 140, random) * (random() < 0.5 ? -1 : 1));
     fixDme = atStation ? 0 : Math.round(between(lo, hi, random));
     fix = pointOn(fixRadial, fixDme);
     if (distance(start, fix) >= 4) break;

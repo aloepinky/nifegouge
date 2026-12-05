@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { ARC_SPAN, DEG_PER_DOT, cdi, fmt3, heading360, norm360, radialOf, dmeOf, pencil } from './inavModel';
+import { ARC_SPAN, DEG_PER_DOT, VOR, cdi, fmt3, heading360, norm360, radialOf, dmeOf, pencil } from './inavModel';
 
 // The PFD's horizontal situation indicator, drawn from the T-6B NATOPS: Figure 1-59 (Dial)
 // Sheet 2 and its text, pp. 1-116 to 1-118. VOR is the selected source; bearing pointer #1 is
@@ -68,13 +68,22 @@ const LowerKey = ({ x, y }) => (
 const BUG = `M-11 ${-R + 1}V${-R - 9}H-4L0 ${-R - 4}L4 ${-R - 9}H11V${-R + 1}Z`;
 const BUG_ICON = 'M-11 5V-5H-4L0 0L4-5H11V5Z';
 
-// An eighths ruler from the centre to the scale, along a direction: ½ long, ¼ medium.
-function Ruler({ angle }) {
+// An eighths ruler from the centre to the scale, along a direction: ½ long, ¼ medium, the
+// quarters labelled upright on the screen (`turn` is the ruler's angle on the screen).
+const QUARTERS = { 2: '¼', 4: '½', 6: '¾' };
+function Ruler({ angle, turn }) {
   const ticks = [];
   for (let k = 1; k <= 8; k += 1) {
     const len = k === 4 ? 9 : k % 2 === 0 ? 6 : 3.5;
     const y = (-k * R) / 8;
     ticks.push(<line key={k} x1={-len} y1={y} x2={len} y2={y} stroke={HINT} strokeWidth={1.6} />);
+    if (QUARTERS[k]) {
+      ticks.push(
+        <text key={`q${k}`} x={len + 9} y={y} transform={`rotate(${-turn} ${len + 9} ${y})`} className="inav-hsi-q" fill={HINT} textAnchor="middle" dominantBaseline="central">
+          {QUARTERS[k]}
+        </text>,
+      );
+    }
   }
   return (
     <g transform={`rotate(${angle})`} className="inav-hsi-hint">
@@ -90,10 +99,8 @@ function Pencil({ ac, fix }) {
   const ay = -p.a.y * R;
   const fx = p.f.x * R;
   const fy = -p.f.y * R;
-  const [hx, hy] = at(p.heading, R);
   return (
     <g className="inav-hsi-hint">
-      <line x1={0} y1={0} x2={hx} y2={hy} stroke={HINT} strokeWidth={1.5} strokeDasharray="5 5" />
       <line x1={ax} y1={ay} x2={fx} y2={fy} stroke={HINT} strokeWidth={2.5} />
       <circle cx={ax} cy={ay} r={4.5} fill={HINT} />
       <path d={`M${fx} ${fy - 7}l6 11h-12Z`} fill={HINT} />
@@ -137,7 +144,18 @@ function Pointer1({ angle }) {
   );
 }
 
-export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcLo, onSlew }) {
+// A readout that opens its box in the controls when clicked, as its line select key would.
+function Pick({ onPick, label, children }) {
+  if (!onPick) return children;
+  const key = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(); } };
+  return (
+    <g role="button" tabIndex={0} aria-label={label} className="inav-hsi-pick" onClick={onPick} onKeyDown={key}>
+      {children}
+    </g>
+  );
+}
+
+export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcLo, onSlew, onPick = {} }) {
   const svg = useRef(null);
   const drag = useRef(null);
   const radial = radialOf(s);
@@ -174,10 +192,10 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
 
       {/* Top line: TAS, the heading readout with its caret, GS; the wind under TAS. */}
       <text x={232} y={44} textAnchor="end" className="inav-hsi-t">TAS: {Math.round(s.tas)}</text>
-      <rect x={260} y={14} width={80} height={44} fill="#000" stroke={WHITE} strokeWidth={2.5} />
-      <text x={300} y={50} textAnchor="middle" className="inav-hsi-hdg">
-        {hdgText.slice(0, 2)}<tspan className="inav-hsi-hdg-last" dy={-3}>{hdgText[2]}</tspan>
-      </text>
+      <Pick onPick={onPick.heading} label="Set the heading">
+        <rect x={260} y={14} width={80} height={44} fill="#000" stroke={WHITE} strokeWidth={2.5} />
+        <text x={300} y={48} textAnchor="middle" className="inav-hsi-hdg">{hdgText}</text>
+      </Pick>
       <text x={346} y={28} className="inav-hsi-t">°</text>
       <path d={`M${CX - 7} 60l7 9 7-9`} fill={WHITE} />
       <text x={368} y={44} className="inav-hsi-t">GS: {Math.round(gs)}</text>
@@ -195,18 +213,21 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
       <Caret x={16} y={112} left />
       <text x={38} y={106} className="inav-hsi-s">SOURCE:</text>
       <text x={38} y={127} className="inav-hsi-s">VOR</text>
-      <text x={20} y={178} className="inav-hsi-s">114.6</text>
+      <text x={20} y={178} className="inav-hsi-s">{VOR.freq}</text>
       <text x={20} y={199} className="inav-hsi-s">{dme.toFixed(1)} nm</text>
       <Caret x={16} y={302} left />
       <g transform="translate(58 300) rotate(-45)" stroke={GREEN} strokeWidth={2.5} fill="none">
         <line x1={0} y1={-20} x2={0} y2={18} /><circle cx={0} cy={-4} r={6.5} />
       </g>
       <text x={84} y={308} className="inav-hsi-s" fill={GREEN}>VOR</text>
-      <text x={20} y={336} className="inav-hsi-s" fill={GREEN}>114.6</text>
+      <text x={20} y={336} className="inav-hsi-s" fill={GREEN}>{VOR.freq}</text>
       <text x={34} y={357} className="inav-hsi-s" fill={GREEN}>{dme.toFixed(1)} nm</text>
-      <LowerKey x={52} y={412} />
-      <text x={80} y={398} className="inav-hsi-s">CRS</text>
-      <text x={80} y={418} className="inav-hsi-s">{fmt3(course)}</text>
+      <Pick onPick={onPick.course} label="Set the course">
+        <rect x={30} y={378} width={100} height={48} fill="transparent" />
+        <LowerKey x={52} y={412} />
+        <text x={80} y={398} className="inav-hsi-s">CRS</text>
+        <text x={80} y={418} className="inav-hsi-s">{fmt3(course)}</text>
+      </Pick>
 
       {/* Right: bearing pointer #2 (R6), OFF; the heading bug's caption (lower right). */}
       <Caret x={584} y={302} />
@@ -214,9 +235,12 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
         <line x1={-3} y1={-20} x2={-3} y2={18} /><line x1={3} y1={-20} x2={3} y2={18} /><path d="M-6-2l6-7 6 7v4h-12Z" />
       </g>
       <text x={508} y={308} textAnchor="end" className="inav-hsi-s" fill={CYAN}>OFF</text>
-      <path d={BUG_ICON} transform="translate(504 393)" fill={MAGENTA} />
-      <text x={504} y={418} textAnchor="middle" className="inav-hsi-s" fill={MAGENTA}>{fmt3(bug)}</text>
-      <LowerKey x={548} y={412} />
+      <Pick onPick={onPick.bug} label="Set the heading bug">
+        <rect x={480} y={378} width={90} height={48} fill="transparent" />
+        <path d={BUG_ICON} transform="translate(504 393)" fill={MAGENTA} />
+        <text x={504} y={418} textAnchor="middle" className="inav-hsi-s" fill={MAGENTA}>{fmt3(bug)}</text>
+        <LowerKey x={548} y={412} />
+      </Pick>
 
       <g transform={`translate(${CX} ${CY})`}>
         {FIXED}
@@ -233,8 +257,8 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
           <path d={BUG} transform={`rotate(${bug})`} fill={MAGENTA} />
           {windOn && <path d={`M0 ${-R - 9}l5 8-5 8-5-8Z`} transform={`rotate(${track})`} fill={ORANGE} />}
           {hints.arc && arcLo != null && <HeadingArc lo={arcLo} />}
-          {hints.ruler && <Ruler angle={course} />}
-          {hints.ruler && <Ruler angle={radial} />}
+          {hints.ruler && <Ruler angle={course} turn={course - hdg} />}
+          {hints.ruler && <Ruler angle={radial} turn={radial - hdg} />}
           <Pointer1 angle={radial + 180} />
           <Cdi angle={course} dots={dots} to={to} />
           {hints.pencil && task.fix && <Pencil ac={s} fix={task.fix} />}

@@ -12789,10 +12789,24 @@ button.epl-modal-close:hover {
 }
 
 .inav-page {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  /* A definite height (the window less the two nav bars), or the stage's container units read
+     zero. Never so short that the stage drops under its 420 px. */
+  height: max(760px, calc(100vh - 108px));
   max-width: 1100px;
   margin: 0 auto;
-  padding: 12px 16px 40px;
+  padding: 12px 16px 16px;
   color: var(--ink);
+}
+
+/* The space left under the controls: the map and HSI are sized from it, so the pair fits the
+   window whatever the controls wrap to (never under 360 px wide). */
+.inav-stage {
+  flex: 1 1 auto;
+  min-height: 420px;
+  container-type: size;
 }
 
 .inav-clearance {
@@ -12804,7 +12818,7 @@ button.epl-modal-close:hover {
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 14px;
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .inav-clearance-label {
@@ -12820,19 +12834,206 @@ button.epl-modal-close:hover {
   font-weight: 600;
 }
 
-.inav-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 14px;
-  align-items: start;
+/* The controls: rows across the top, each a run of clusters that wraps as a whole. */
+.inav-bar {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
 }
 
+.inav-bar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 22px;
+}
+
+.inav-bar-row + .inav-bar-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.inav-cluster {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.inav-turns {
+  gap: 4px;
+}
+
+.inav-btn {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: normal;
+  cursor: pointer;
+}
+
+.inav-btn:hover:not(:disabled) {
+  background: var(--wash);
+}
+
+.inav-btn:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.inav-btn--go {
+  min-width: 5.5em;
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--on-brand);
+}
+
+.inav-btn--go:hover:not(:disabled) {
+  background: var(--btn-2);
+}
+
+.inav-btn--small {
+  font-size: 13px;
+  padding: 3px 10px;
+}
+
+.inav-btn--turn {
+  padding: 6px 9px;
+  font-size: 13px;
+}
+
+.inav-btn--turn[aria-pressed="true"],
+.inav-btn--turn[aria-pressed="true"]:hover {
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--on-brand);
+}
+
+.inav-caret {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.inav-num,
+.inav-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.inav-num-input {
+  font: inherit;
+  font-size: 14px;
+  padding: 3px 4px;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.inav-num-input--3 {
+  width: 3.4em;
+}
+
+.inav-num-input--2 {
+  width: 2.6em;
+}
+
+.inav-num-input:disabled {
+  color: var(--ink-muted);
+  background: var(--wash);
+}
+
+.inav-num-input:focus {
+  outline: 2px solid var(--ink-accent);
+  outline-offset: 1px;
+}
+
+.inav-unit {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.inav-select {
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  max-width: 100%;
+}
+
+.inav-check {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+  padding: 2px 0;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.inav-check input {
+  width: auto;
+  margin: 0;
+  flex: none;
+}
+
+.inav-check--off {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+/* Hints fold behind their button. */
+.inav-hints {
+  position: relative;
+}
+
+.inav-hints-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.inav-watch {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  min-width: 3em;
+}
+
+/* Map over HSI; on a wide screen the pair fits the window's height where it can. */
 .inav-scope {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 640px;
-  width: 100%;
+  width: max(360px, min(680px, 100cqw, calc((100cqh - 8px) / 1.273)));
+  max-width: 100%;
   margin: 0 auto;
 }
 
@@ -12849,48 +13050,100 @@ button.epl-modal-close:hover {
   fill: var(--surface);
 }
 
+:root[data-theme="dark"] .inav-map-chart {
+  filter: brightness(0.82);
+}
+
 .inav-web {
-  stroke: var(--line);
+  stroke: var(--ink-muted);
   stroke-width: 1;
+  stroke-opacity: 0.55;
 }
 
 .inav-web--major {
-  stroke: var(--line-strong);
+  stroke-opacity: 0.9;
 }
 
 .inav-web-label {
-  fill: var(--ink-faint);
+  fill: var(--ink);
   font-family: inherit;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--surface);
 }
 
 .inav-map-task {
-  stroke: var(--ink-muted);
-  stroke-width: 1.5;
-  stroke-dasharray: 6 5;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
 }
 
 .inav-map-fix {
   fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 1.5;
 }
 
 .inav-map-track {
-  stroke: var(--ink-accent);
-  stroke-width: 2;
+  stroke: #d1006f;
+  stroke-width: 2.5;
   stroke-linejoin: round;
 }
 
-.inav-map-vor {
-  stroke: var(--ink);
-  stroke-width: 1.6;
-  fill: var(--ink);
+/* The VORTAC in the sectional's navaid blue. */
+.inav-map-vor-hex {
+  fill: #ffffff;
+  stroke: #1f5aa6;
+  stroke-width: 2;
 }
 
-.inav-map-plane {
+.inav-map-vor-tab {
+  fill: #1f5aa6;
+}
+
+.inav-map-ident {
+  fill: #1f5aa6;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #ffffff;
+}
+
+.inav-map-credit {
   fill: var(--ink);
+  paint-order: stroke;
+  stroke: var(--surface);
 }
 
 .inav-map-plane--drag {
   cursor: grab;
+}
+
+/* The T-6B's livery. */
+.inav-t6-white {
+  fill: #ffffff;
+  stroke: #1b2a33;
+  stroke-width: 0.03;
+  stroke-linejoin: round;
+}
+
+.inav-t6-red {
+  fill: #e0362c;
+}
+
+.inav-t6-canopy {
+  fill: #2c4352;
+  stroke: #1b2a33;
+  stroke-width: 0.02;
+}
+
+.inav-t6-prop {
+  stroke: #1b2a33;
+  stroke-width: 0.05;
+  stroke-linecap: round;
+}
+
+.inav-t6-spinner {
+  fill: #1b2a33;
 }
 
 .inav-hsi {
@@ -12924,8 +13177,8 @@ button.epl-modal-close:hover {
   font-size: 30px;
 }
 
-.inav-hsi-hdg-last {
-  font-size: 38px;
+.inav-hsi-q {
+  font-size: 12px;
 }
 
 .inav-hsi-card-label {
@@ -12936,221 +13189,35 @@ button.epl-modal-close:hover {
   cursor: grab;
 }
 
+.inav-hsi-pick {
+  cursor: pointer;
+}
+
+.inav-hsi-pick:focus {
+  outline: none;
+}
+
+.inav-hsi-pick:focus-visible {
+  outline: 2px solid #ffd23f;
+}
+
 .inav-hsi-hint {
   pointer-events: none;
 }
 
-.inav-panel {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 4px 12px;
-}
+/* On a phone the controls wrap a lot: the map and HSI simply take the width and the page
+   scrolls (a size container would not grow to hold them). */
+@media (max-width: 700px) {
+  .inav-stage {
+    container-type: normal;
+    min-height: 0;
+  }
 
-.inav-group {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.inav-group:last-child {
-  border-bottom: 0;
-}
-
-.inav-group-title {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-muted);
-}
-
-.inav-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.inav-btn {
-  font: inherit;
-  font-size: 14px;
-  padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink);
-  font-weight: normal;
-  cursor: pointer;
-}
-
-.inav-btn:hover:not(:disabled) {
-  background: var(--wash);
-}
-
-.inav-btn:disabled {
-  color: var(--ink-faint);
-  cursor: default;
-}
-
-.inav-btn--go {
-  min-width: 6em;
-  background: var(--btn);
-  border-color: var(--btn);
-  color: var(--on-brand);
-}
-
-.inav-btn--go:hover:not(:disabled) {
-  background: var(--btn-2);
-}
-
-.inav-btn--small {
-  font-size: 13px;
-  padding: 3px 10px;
-}
-
-.inav-btn--step {
-  font-size: 13px;
-  padding: 3px 0;
-  min-width: 2.6em;
-}
-
-.inav-turns {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.inav-btn--turn {
-  padding: 6px 2px;
-  font-size: 13px;
-}
-
-.inav-btn--turn[aria-pressed="true"],
-.inav-btn--turn[aria-pressed="true"]:hover {
-  background: var(--btn);
-  border-color: var(--btn);
-  color: var(--on-brand);
-}
-
-.inav-set {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
-.inav-set-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  color: var(--ink-muted);
-}
-
-.inav-set-label span {
-  min-width: 5.6em;
-}
-
-.inav-set-input {
-  font: inherit;
-  font-size: 14px;
-  width: 3.4em;
-  padding: 3px 4px;
-  text-align: center;
-  border-radius: 6px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink);
-}
-
-.inav-set-input:disabled {
-  color: var(--ink-muted);
-  background: var(--wash);
-}
-
-.inav-set-steps {
-  display: flex;
-  gap: 3px;
-}
-
-.inav-check {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  text-align: left;
-  gap: 8px;
-  margin: 0;
-  font-size: 14px;
-  padding: 2px 0;
-  cursor: pointer;
-}
-
-.inav-check input {
-  width: auto;
-  margin: 0;
-  flex: none;
-}
-
-.inav-check--off {
-  color: var(--ink-faint);
-  cursor: default;
-}
-
-.inav-field {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 14px;
-  color: var(--ink-muted);
-}
-
-.inav-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-
-.inav-select {
-  font: inherit;
-  font-size: 14px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  border: 1px solid var(--line-strong);
-  background: var(--surface);
-  color: var(--ink);
-  max-width: 100%;
-}
-
-.inav-watch {
-  font-size: 20px;
-  font-variant-numeric: tabular-nums;
-  min-width: 3.2em;
-}
-
-.inav-foot {
-  margin: 10px 0 0;
-  font-size: 12px;
-  color: var(--ink-faint);
-}
-
-/* On a wide screen, map and HSI together fit the window's height. */
-@media (min-width: 901px) {
   .inav-scope {
-    max-width: min(640px, calc((100vh - 190px) / 1.35));
-  }
-}
-
-@media (max-width: 900px) {
-  .inav-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .inav-panel {
-    max-width: 640px;
     width: 100%;
-    margin: 0 auto;
-    box-sizing: border-box;
+  }
+
+  .inav-page {
+    height: auto;
   }
 }

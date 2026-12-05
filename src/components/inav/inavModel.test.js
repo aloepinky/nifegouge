@@ -156,6 +156,15 @@ describe('scenarios', () => {
     });
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4);
   });
+  test.each(['point', 'holding'])('%s: the fix is 40° to 140° of radial from the start', (kind) => {
+    const rnd = seeded(17);
+    for (let i = 0; i < 200; i += 1) {
+      const t = scenario(kind, { minD: 5, maxD: 15 }, rnd);
+      const off = Math.abs(angleDiff(t.fixRadial, radialOf(t.start)));
+      expect(off).toBeGreaterThanOrEqual(39.5);
+      expect(off).toBeLessThanOrEqual(140.5);
+    }
+  });
   test('point to point: the fix within the distances, said as radial/DME', () => {
     const rnd = seeded(11);
     for (let i = 0; i < 100; i += 1) {

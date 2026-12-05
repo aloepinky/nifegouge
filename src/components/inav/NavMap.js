@@ -1,16 +1,54 @@
 import React, { useMemo, useRef } from 'react';
-import { dmeOf, holdPattern, pointOn } from './inavModel';
+import { VOR, dmeOf, holdPattern, pointOn } from './inavModel';
 
-// The simplified map above the HSI: north up, NM units with y flipped, the station at the
-// centre. Shows the station, the task (fix, radial, arc or hold), the aircraft and its track,
-// and optionally the spiderweb of radials and DME rings.
+// The map above the HSI: the VOR's magnetic north up, NM units with y flipped, the station at
+// the centre. Under it, optionally, the FAA VFR sectional round CRP, turned by the VOR's
+// declination so its printed compass rose agrees with the radials drawn over it.
 
-const ASPECT = 1.6;
-
-// A top-down aircraft one unit long, nose up.
-const PLANE = 'M0-1L.1-.72V-.24L1 .02V.18L.1 .12L.07 .62L.38 .78V.9L0 .85L-.38 .9V.78L-.07 .62L-.1 .12L-1 .18V.02L-.1-.24V-.72Z';
+const ASPECT = 1.8;
+const SECTIONAL = 'https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile';
+const RAD = Math.PI / 180;
 
 const sv = (p) => `${p.x.toFixed(3)},${(-p.y).toFixed(3)}`;
+
+// The sectional's web-mercator tiles covering a circle of `reach` NM round the VOR, placed in
+// true-north NM (the caller turns them to magnetic).
+function chartTiles(reach) {
+  const z = reach <= 22 ? 11 : reach <= 45 ? 10 : 9;
+  const n = 2 ** z;
+  const cos0 = Math.cos(VOR.lat * RAD);
+  const tileX = (lon) => Math.floor(((lon + 180) / 360) * n);
+  const tileY = (lat) => {
+    const r = lat * RAD;
+    return Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n);
+  };
+  const lonOf = (x) => (x / n) * 360 - 180;
+  const latOf = (y) => Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) / RAD;
+  const dLon = reach / 60 / cos0;
+  const dLat = reach / 60;
+  const tiles = [];
+  for (let x = tileX(VOR.lon - dLon); x <= tileX(VOR.lon + dLon); x += 1) {
+    for (let y = tileY(VOR.lat + dLat); y <= tileY(VOR.lat - dLat); y += 1) {
+      const west = (lonOf(x) - VOR.lon) * 60 * cos0;
+      const east = (lonOf(x + 1) - VOR.lon) * 60 * cos0;
+      const north = (latOf(y) - VOR.lat) * 60;
+      const south = (latOf(y + 1) - VOR.lat) * 60;
+      tiles.push({ key: `${z}/${y}/${x}`, x: west, y: -north, w: east - west, h: north - south });
+    }
+  }
+  return tiles;
+}
+
+function Chart({ E }) {
+  const tiles = useMemo(() => chartTiles(Math.hypot(E * ASPECT, E) + 2), [E]);
+  return (
+    <g transform={`rotate(${-VOR.declination})`} className="inav-map-chart">
+      {tiles.map((t) => (
+        <image key={t.key} href={`${SECTIONAL}/${t.key}`} x={t.x} y={t.y} width={t.w + 0.02} height={t.h + 0.02} preserveAspectRatio="none" />
+      ))}
+    </g>
+  );
+}
 
 function Spiderweb({ E }) {
   const reach = E * ASPECT * 1.5;
@@ -21,12 +59,12 @@ function Spiderweb({ E }) {
     lines.push(<line key={`r${r}`} x1={0} y1={0} x2={end.x} y2={-end.y} className={major ? 'inav-web inav-web--major' : 'inav-web'} vectorEffect="non-scaling-stroke" />);
     if (major) {
       const lp = pointOn(r, E * 0.9);
-      lines.push(<text key={`t${r}`} x={lp.x} y={-lp.y} className="inav-web-label" fontSize={E * 0.045} textAnchor="middle" dominantBaseline="central">{String(r).padStart(3, '0')}</text>);
+      lines.push(<text key={`t${r}`} x={lp.x} y={-lp.y} className="inav-web-label" fontSize={E * 0.045} strokeWidth={E * 0.012} textAnchor="middle" dominantBaseline="central">{String(r).padStart(3, '0')}</text>);
     }
   }
   for (let d = 5; d <= reach; d += 5) {
     lines.push(<circle key={`d${d}`} r={d} className="inav-web" fill="none" vectorEffect="non-scaling-stroke" />);
-    if (d < E) lines.push(<text key={`dt${d}`} x={0.25} y={-d - 0.25} className="inav-web-label" fontSize={E * 0.04}>{d}</text>);
+    if (d < E) lines.push(<text key={`dt${d}`} x={0.25} y={-d - 0.25} className="inav-web-label" fontSize={E * 0.04} strokeWidth={E * 0.012}>{d}</text>);
   }
   return <g>{lines}</g>;
 }
@@ -50,12 +88,42 @@ function Task({ task, tas, E }) {
   return (
     <g>
       {task.hold && <polyline points={holdPattern(task.hold, tas).map(sv).join(' ')} fill="none" className="inav-map-task" vectorEffect="non-scaling-stroke" />}
-      {task.fixDme > 0 && <path d={`M${task.fix.x} ${-task.fix.y - s}l${s * 0.9} ${s * 1.55}h${-s * 1.8}Z`} className="inav-map-fix" />}
+      {task.fixDme > 0 && <path d={`M${task.fix.x} ${-task.fix.y - s}l${s * 0.9} ${s * 1.55}h${-s * 1.8}Z`} className="inav-map-fix" vectorEffect="non-scaling-stroke" />}
     </g>
   );
 }
 
-export default function NavMap({ task, s, track, tas, spider, showTrack, onMove }) {
+// The VORTAC symbol as the sectional prints it: a hexagon with a dot, and three solid tabs on
+// alternate sides (upper left, upper right, bottom). Unit radius.
+const H = 0.866;
+const tab = (ax, ay, bx, by, nx, ny, t = 0.5) => `M${ax} ${ay}L${bx} ${by}L${bx + t * nx} ${by + t * ny}L${ax + t * nx} ${ay + t * ny}Z`;
+const VORTAC_HEX = `M1 0L.5 ${-H}H-.5L-1 0L-.5 ${H}H.5Z`;
+const VORTAC_TABS = [
+  tab(-0.5, -H, -1, 0, -H, -0.5),
+  tab(1, 0, 0.5, -H, H, -0.5),
+  tab(-0.5, H, 0.5, H, 0, 1),
+].join('');
+
+// The T-6B from above, nose up, a unit long each side of its centre: tapered wing with rounded
+// tips, tailplane, long tandem canopy, four-blade prop; white with the training command's red
+// tips and fin.
+function T6B() {
+  return (
+    <g className="inav-t6">
+      <path className="inav-t6-white" d="M.1-.21L.95-.12Q1-.11 1-.06V.02Q1 .07.95.07L.1.17H-.1L-.95.07Q-1 .07-1 .02V-.06Q-1-.11-.95-.12L-.1-.21Z" />
+      <path className="inav-t6-red" d="M.86-.13L.95-.12Q1-.11 1-.06V.02Q1 .07.95.07L.86.08ZM-.86-.13L-.95-.12Q-1-.11-1-.06V.02Q-1 .07-.95.07L-.86.08Z" />
+      <path className="inav-t6-white" d="M.05.72L.36.79Q.4.8.4.84V.88Q.4.91.36.91L.05.93H-.05L-.36.91Q-.4.91-.4.88V.84Q-.4.8-.36.79L-.05.72Z" />
+      <path className="inav-t6-red" d="M.3.775L.36.79Q.4.8.4.84V.88Q.4.91.36.91L.3.915ZM-.3.775L-.36.79Q-.4.8-.4.84V.88Q-.4.91-.36.91L-.3.915Z" />
+      <path className="inav-t6-white" d="M0-.96C.07-.96.1-.88.11-.78L.12-.2L.1.3L.05.95Q0 .99-.05.95L-.1.3L-.12-.2L-.11-.78C-.1-.88-.07-.96 0-.96Z" />
+      <path className="inav-t6-red" d="M-.025.58H.025V.97H-.025Z" />
+      <ellipse className="inav-t6-canopy" cx={0} cy={-0.38} rx={0.062} ry={0.25} />
+      <path className="inav-t6-prop" d="M-.3-1H.3M0-1.12V-.88" />
+      <circle className="inav-t6-spinner" cx={0} cy={-0.98} r={0.045} />
+    </g>
+  );
+}
+
+export default function NavMap({ task, s, track, tas, spider, showTrack, chart, onMove }) {
   const svg = useRef(null);
   const dragging = useRef(false);
   const E = useMemo(() => {
@@ -81,23 +149,24 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, onMove 
   const move = (e) => { if (dragging.current && onMove) onMove(toWorld(e)); };
   const up = () => { dragging.current = false; };
 
-  const vs = E * 0.042; // the station symbol's half-width
-  const ps = E * 0.075; // the aircraft's half-length
+  const vs = E * 0.045; // the VORTAC's radius
+  const ps = E * 0.1; // the aircraft's half-length
 
   return (
-    <svg ref={svg} viewBox={`${-Wd} ${-E} ${2 * Wd} ${2 * E}`} className="inav-map" role="img" aria-label="Map: the VOR/DME, the task and the aircraft">
+    <svg ref={svg} viewBox={`${-Wd} ${-E} ${2 * Wd} ${2 * E}`} className="inav-map" role="img" aria-label={`Map: ${VOR.ident} VORTAC, the task and the aircraft`}>
       <rect x={-Wd} y={-E} width={2 * Wd} height={2 * E} className="inav-map-bg" />
+      {chart && <Chart E={E} />}
       {spider && <Spiderweb E={E} />}
       <Task task={task} tas={tas} E={E} />
       {showTrack && track.length > 1 && (
         <polyline points={track.map(sv).join(' ')} fill="none" className="inav-map-track" vectorEffect="non-scaling-stroke" />
       )}
-      {/* VOR/DME: a hexagon in a box, a dot at the centre (chart symbol). */}
-      <g className="inav-map-vor">
-        <rect x={-vs * 1.15} y={-vs} width={vs * 2.3} height={vs * 2} fill="none" vectorEffect="non-scaling-stroke" />
-        <path d={`M${-vs} 0L${-vs / 2} ${-vs * 0.87}H${vs / 2}L${vs} 0L${vs / 2} ${vs * 0.87}H${-vs / 2}Z`} fill="none" vectorEffect="non-scaling-stroke" />
-        <circle r={vs * 0.15} />
+      <g transform={`scale(${vs})`} className="inav-map-vor">
+        <path d={VORTAC_TABS} className="inav-map-vor-tab" />
+        <path d={VORTAC_HEX} className="inav-map-vor-hex" vectorEffect="non-scaling-stroke" />
+        <circle r={0.16} className="inav-map-vor-tab" />
       </g>
+      <text x={vs * 1.9} y={-vs * 1.4} className="inav-map-ident" fontSize={E * 0.05} strokeWidth={E * 0.012}>{VOR.ident}</text>
       <g
         transform={`translate(${s.x} ${-s.y}) rotate(${s.hdg}) scale(${ps})`}
         className={onMove ? 'inav-map-plane inav-map-plane--drag' : 'inav-map-plane'}
@@ -106,10 +175,10 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, onMove 
         onPointerUp={up}
         onPointerCancel={up}
       >
-        <circle r={1.6} fill="transparent" />
-        <path d={PLANE} />
+        <circle r={1.3} fill="transparent" />
+        <T6B />
       </g>
-      <text x={Wd - E * 0.03} y={E * 0.95} textAnchor="end" className="inav-web-label" fontSize={E * 0.05}>{E * 2} NM top to bottom</text>
+      {chart && <text x={-Wd + E * 0.03} y={E * 0.96} className="inav-map-credit" fontSize={E * 0.035} strokeWidth={E * 0.01}>Chart: FAA VFR sectional</text>}
     </svg>
   );
 }
