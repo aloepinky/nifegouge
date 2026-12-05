@@ -1037,9 +1037,10 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   Radial intercepts, Arcing, Holding), greyed when the task in hand has no use for one, all off
   again with each new task, chained ones too (the user). The leads are the FTI's (§605, §607;
   `leadDme`, `leadRadial`): radial to arc, a lead point DME 0.5% of groundspeed short of the
-  arc; arc to radial, a lead radial (60 / DME) × that short. Every hint but holding's is on the
-  HSI (the user): the leads' figures in yellow under the DME, the lead radial a yellow mark on
-  the card. Clicking the turn already selected levels the wings. The user asked for them the other
+  arc; arc to radial, a lead radial (60 / DME) × that short. Each lead is given twice, for a
+  standard rate turn (0.5%) and for half standard rate (1.0%, the FTI's note). Every hint but
+  holding's is on the HSI (the user): the leads' figures in yellow under the DME, the lead
+  radials yellow marks on the card (filled SRT, hollow ½). Clicking the turn already selected levels the wings. The user asked for them the other
   way round; the FTI names them so. Also: ruler on needles (eighths, quarters labelled, drawn over the needles),
   the pencil (aircraft to fix only; a line through the centre gives the answer away, the user),
   the 20° arc, and on Holding the holding pattern and the entry (`holdEntry`, AIM Fig 5-3-4: parallel

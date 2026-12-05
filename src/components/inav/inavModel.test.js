@@ -341,10 +341,12 @@ describe('leads (FTI §605 and §607)', () => {
   test('lead point DME: 0.9 NM short of the arc at 180 knots', () => {
     close(leadDme({ dme: 12, outbound: true }, 180), 11.1);
     close(leadDme({ dme: 12, outbound: false }, 180), 12.9);
+    close(leadDme({ dme: 12, outbound: true }, 180, true), 10.2);
   });
   test('lead radial: 4.5 radials short on the 12 DME arc at 180 knots', () => {
     close(leadRadial({ radial: 180, arc: { dme: 12, clockwise: true } }, 180), 175.5);
     close(leadRadial({ radial: 180, arc: { dme: 12, clockwise: false } }, 180), 184.5);
+    close(leadRadial({ radial: 180, arc: { dme: 12, clockwise: true } }, 180, true), 171);
   });
   test('the chained tasks carry what the leads need', () => {
     const rnd = seeded(41);

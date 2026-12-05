@@ -372,8 +372,8 @@ export default function InstrumentNav() {
     arc: hinted('arc'),
     pattern: hinted('pattern'),
     entry: hinted('entry'),
-    leadRadial: hinted('leadRadial') ? leadRadial(task, gs) : null,
-    leadDme: hinted('leadDme') ? leadDme(task, gs) : null,
+    leadRadial: hinted('leadRadial') ? { full: leadRadial(task, gs), half: leadRadial(task, gs, true) } : null,
+    leadDme: hinted('leadDme') ? { full: leadDme(task, gs), half: leadDme(task, gs, true) } : null,
   };
 
   // The holding entry for the heading the aircraft would reach the fix on, kept once it is

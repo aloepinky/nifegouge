@@ -347,13 +347,14 @@ export function nextTask(prev, ac, kinds, opts = {}, random = Math.random) {
   return t;
 }
 
-// Leads for a standard rate turn, no wind (FTI §605 and §607): the turn radius for 90° of turn
-// is 0.5% of the groundspeed. Off a radial onto an arc, start the turn that far short of the
-// arc's DME; off an arc onto a radial, (60 / DME) radials a mile times that radius short of it.
-export const leadDistance = (gs) => 0.005 * gs;
-export const leadDme = (task, gs) => task.dme + (task.outbound ? -1 : 1) * leadDistance(gs);
-export function leadRadial(task, gs) {
-  const radials = (60 / task.arc.dme) * leadDistance(gs);
+// Leads, no wind (FTI §605 and §607): the turn radius for 90° of turn is 0.5% of the
+// groundspeed at a standard rate turn, 1.0% at half standard rate (`half`). Off a radial onto an
+// arc, start the turn that far short of the arc's DME; off an arc onto a radial, (60 / DME)
+// radials a mile times that radius short of it.
+export const leadDistance = (gs, half = false) => (half ? 0.01 : 0.005) * gs;
+export const leadDme = (task, gs, half = false) => task.dme + (task.outbound ? -1 : 1) * leadDistance(gs, half);
+export function leadRadial(task, gs, half = false) {
+  const radials = (60 / task.arc.dme) * leadDistance(gs, half);
   return norm360(task.radial - (task.arc.clockwise ? 1 : -1) * radials);
 }
 
