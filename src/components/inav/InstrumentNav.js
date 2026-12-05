@@ -443,7 +443,7 @@ export default function InstrumentNav() {
               {[[TURNS[1], TURNS[0]], [TURNS[2]], [TURNS[3], TURNS[4]]].map((row) => (
                 <div key={row[0].rate} className="inav-turn-row">
                   {row.map((x) => (
-                    <button key={x.rate} type="button" className="inav-btn inav-btn--turn" aria-pressed={s.rate === x.rate} onClick={() => setRate(x.rate)}>
+                    <button key={x.rate} type="button" className="inav-btn inav-btn--turn" aria-pressed={s.rate === x.rate} onClick={() => setRate(s.rate === x.rate ? 0 : x.rate)}>
                       {x.label}
                     </button>
                   ))}

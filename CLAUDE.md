@@ -1037,7 +1037,9 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   Radial intercepts, Arcing, Holding), greyed when the task in hand has no use for one, all off
   again with each new task, chained ones too (the user). The leads are the FTI's (§605, §607;
   `leadDme`, `leadRadial`): radial to arc, a lead point DME 0.5% of groundspeed short of the
-  arc; arc to radial, a lead radial (60 / DME) × that short. The user asked for them the other
+  arc; arc to radial, a lead radial (60 / DME) × that short. Every hint but holding's is on the
+  HSI (the user): the leads' figures in yellow under the DME, the lead radial a yellow mark on
+  the card. Clicking the turn already selected levels the wings. The user asked for them the other
   way round; the FTI names them so. Also: ruler on needles (eighths, quarters labelled, drawn over the needles),
   the pencil (aircraft to fix only; a line through the centre gives the answer away, the user),
   the 20° arc, and on Holding the holding pattern and the entry (`holdEntry`, AIM Fig 5-3-4: parallel
@@ -1068,8 +1070,10 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   The VORTAC is drawn as the chart prints it.
 - Every map line is drawn twice, a white halo under a dark line (`Haloed`), so radials, rings,
   task lines and the track read over the chart's own linework.
-- `.inav-page` has a definite height so `.inav-stage` (a size container) can size the map and
-  HSI from the window; without it Chrome reads `cqh` as 0. Under 1000 px the control columns
+- `.inav-stage` has its own height (`100vh - 230px`, the window less what sits above it) so,
+  as a size container, it can size the map and HSI from the window; without one Chrome reads
+  `cqh` as 0. The page itself grows with the side columns (a fixed page height let the hints
+  run over the footer). Under 1000 px the control columns
   sit side by side above the map and HSI, which take the width and the page scrolls.
 - The HSI is an instrument face, dark in both themes; the menu is PSM's (`.inav-*`), never
   PFD-styled. Each tab mounts its own trainer (keyed). Settings: localStorage `inavSettings`.

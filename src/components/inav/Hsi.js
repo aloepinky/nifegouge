@@ -219,6 +219,9 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
       <text x={38} y={127} className="inav-hsi-s">VOR</text>
       <text x={20} y={178} className="inav-hsi-s">{VOR.freq}</text>
       <text x={20} y={199} className="inav-hsi-s">{dme.toFixed(1)} nm</text>
+      {/* The lead hints' figures, in the hint yellow under the DME they are read against. */}
+      {hints.leadDme != null && <text x={20} y={222} className="inav-hsi-s" fill={HINT}>{`LEAD ${hints.leadDme.toFixed(1)} nm`}</text>}
+      {hints.leadRadial != null && <text x={20} y={222} className="inav-hsi-s" fill={HINT}>{`LEAD R-${fmt3(hints.leadRadial)}`}</text>}
       <Caret x={16} y={302} left />
       <g transform="translate(58 300) rotate(-45)" stroke={GREEN} strokeWidth={2.5} fill="none">
         <line x1={0} y1={-20} x2={0} y2={-10.5} /><circle cx={0} cy={-4} r={6.5} /><line x1={0} y1={2.5} x2={0} y2={18} />
@@ -265,6 +268,8 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
           <path d={BUG} transform={`rotate(${bug})`} fill={MAGENTA} />
           {windOn && <path d={`M0 ${-R - 9}l5 8-5 8-5-8Z`} transform={`rotate(${track})`} fill={ORANGE} />}
           {hints.arc && arcLo != null && <HeadingArc lo={arcLo} />}
+          {/* The lead radial on the card, where the tail of bearing pointer #1 will reach it. */}
+          {hints.leadRadial != null && <path d={`M0 ${-R - 3}l-7 -14h14Z`} transform={`rotate(${hints.leadRadial})`} fill={HINT} />}
           <Pointer1 angle={radial + 180} />
           <Cdi angle={course} dots={dots} to={to} />
           {hints.ruler && <Ruler angle={course} turn={course - hdg} />}

@@ -12788,9 +12788,6 @@ button.epl-modal-close:hover {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  /* A definite height (the window less the two nav bars), or the stage's container units read
-     zero. Never so short that the stage drops under its 420 px. */
-  height: max(640px, calc(100vh - 108px));
   max-width: 1100px;
   margin: 0 auto;
   padding: 12px 16px 16px;
@@ -12799,17 +12796,19 @@ button.epl-modal-close:hover {
 
 /* The columns: controls left and right, the map and HSI between, the whole window tall. */
 .inav-main {
-  flex: 1 1 auto;
-  min-height: 0;
   display: grid;
   grid-template-columns: 200px minmax(0, 1fr) 220px;
+  align-items: start;
   gap: 14px;
 }
 
 /* The middle column is a size container: the map and HSI are sized from it, so the pair fits
    the window (never under 320 px wide). */
+/* The stage's own height is the window's less the nav bar, the task bar and the clearance
+   above it (about 230 px), so the map and HSI fit the screen; a size container needs a definite
+   height. The side columns may run longer, and the page grows to hold them. */
 .inav-stage {
-  min-height: 420px;
+  height: max(420px, calc(100vh - 230px));
   container-type: size;
 }
 
@@ -13161,15 +13160,6 @@ button.epl-modal-close:hover {
   stroke-dasharray: 10 6;
 }
 
-.inav-halo--lead {
-  stroke-width: 7;
-}
-
-.inav-line--lead {
-  stroke: #0a6d8a;
-  stroke-width: 3.5;
-}
-
 /* The kind of task, above the clearance. */
 .inav-tasks {
   display: flex;
@@ -13427,10 +13417,6 @@ button.epl-modal-close:hover {
 /* Narrower: the two control columns side by side above the map and HSI, which take the width
    and let the page scroll (a size container would not grow to hold them). */
 @media (max-width: 1000px) {
-  .inav-page {
-    height: auto;
-  }
-
   .inav-main {
     grid-template-columns: 1fr 1fr;
   }
@@ -13439,7 +13425,7 @@ button.epl-modal-close:hover {
     grid-column: 1 / -1;
     grid-row: 2;
     container-type: normal;
-    min-height: 0;
+    height: auto;
   }
 
   .inav-scope {
