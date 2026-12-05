@@ -1032,8 +1032,10 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   the heading bug caption or the heading readout focuses its box.
 - No sub-nav (the user): a bar above the clearance picks Single (round keys, one kind) or
   Mixed (checkboxes, at least one); the old `/primary/inav/<tab>` paths still open, read once
-  as the kind to start on. Changing the kind sets a new task.
-- Hints, all listed all the time in the right column, grouped by the task they serve (To a fix,
+  as the kind to start on. Changing the kind sets a new task. **Custom task** beside New task
+  opens a form (the start as radial, DME, heading; the task's own figures; `customTask`, tested)
+  whose task is flown whatever is ticked (`custom`); the next one follows the ticks.
+- Hints, all listed all the time in the right column, grouped by the task they serve (Point to point,
   Radial intercepts, Arcing, Holding), greyed when the task in hand has no use for one, all off
   again with each new task, chained ones too (the user). The leads are the FTI's (§605, §607;
   `leadDme`, `leadRadial`): radial to arc, a lead point DME 0.5% of groundspeed short of the

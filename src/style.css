@@ -12931,6 +12931,51 @@ button.epl-modal-close:hover {
   color: var(--ink-muted);
 }
 
+.inav-clearance-buttons {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.inav-custom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: -4px 0 10px;
+  padding: 10px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.inav-custom-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.inav-custom-sep {
+  margin-left: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.inav-custom-go {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.inav-custom-error {
+  margin: 0;
+  color: #c0392b;
+  font-size: 14px;
+}
+
 .inav-done {
   margin-left: 10px;
   color: var(--ink-accent);

@@ -291,6 +291,61 @@ export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.rando
   };
 }
 
+// A task built to order (Custom task): the start as radial, DME and heading, and the task's own
+// figures. Returns the same shape as `scenario`, or { error } for a figure that cannot be flown.
+//   intercepts: { radial, inbound }
+//   point:      { fixRadial, fixDme }
+//   arcing:     { dme, clockwise, fixRadial? }  (with fixRadial, direct to that fix on the arc;
+//               without, track the start radial to the arc, in or out as the start lies)
+//   holding:    { fixRadial, fixDme, toward, right }  (fixDme 0 holds at the VOR)
+export function customTask(spec) {
+  const start = { ...pointOn(spec.startRadial, spec.startDme), hdg: heading360(spec.hdg) };
+  const R = heading360(spec.startRadial);
+  if (spec.kind === 'intercepts') {
+    const radial = heading360(spec.radial);
+    return { kind: 'intercepts', start, radial, inbound: !!spec.inbound, clearance: `Intercept the ${fmt3(radial)} radial ${spec.inbound ? 'inbound' : 'outbound'}.` };
+  }
+  if (spec.kind === 'point') {
+    const fixRadial = heading360(spec.fixRadial);
+    const fix = pointOn(fixRadial, spec.fixDme);
+    if (distance(start, fix) < 1) return { error: 'Start at least a mile from the fix.' };
+    return { kind: 'point', start, fix, fixRadial, fixDme: spec.fixDme, clearance: `Proceed direct to the ${fmt3(fixRadial)}/${spec.fixDme}.` };
+  }
+  if (spec.kind === 'arcing') {
+    const { dme, clockwise } = spec;
+    if (dme < 2) return { error: 'An arc of 2 DME or more.' };
+    const arcText = `Arc ${clockwise ? 'clockwise' : 'counterclockwise'} at ${dme} DME.`;
+    if (spec.fixRadial != null) {
+      const fixRadial = heading360(spec.fixRadial);
+      const fix = pointOn(fixRadial, dme);
+      if (distance(start, fix) < 1) return { error: 'Start at least a mile from the fix.' };
+      return {
+        kind: 'arcing', start, fix, fixRadial, fixDme: dme, startRadial: fixRadial, dme, clockwise,
+        clearance: `Proceed direct to the ${fmt3(fixRadial)}/${dme}. ${arcText}`,
+      };
+    }
+    if (Math.abs(spec.startDme - dme) < 1) return { error: 'Start at least a mile off the arc.' };
+    const outbound = spec.startDme < dme;
+    return {
+      kind: 'arcing', start, startRadial: R, dme, clockwise, outbound,
+      clearance: `Track ${outbound ? 'outbound' : 'inbound'} on the ${fmt3(R)} radial. ${arcText}`,
+    };
+  }
+  if (spec.kind === 'holding') {
+    const fixRadial = heading360(spec.fixRadial);
+    const fixDme = spec.fixDme;
+    const fix = pointOn(fixRadial, fixDme);
+    const atStation = fixDme === 0;
+    const inbound = heading360(atStation || spec.toward ? fixRadial + 180 : fixRadial);
+    const where = atStation ? 'the VOR' : `the ${fmt3(fixRadial)}/${fixDme} fix`;
+    return {
+      kind: 'holding', start, fix, fixRadial, fixDme, hold: { fix, inbound, right: !!spec.right },
+      clearance: `${atStation ? '' : `Proceed direct to ${where}. `}Hold ${cardinal(inbound + 180)} of ${where} on the ${fmt3(fixRadial)} radial, ${spec.right ? 'right' : 'left'} turns, 1-minute legs.`,
+    };
+  }
+  return { error: 'Pick a task.' };
+}
+
 // The next task, flown on from where the aircraft is when one is done. `kinds` are those that
 // may come up. Off a radial, an arc is met further along that radial and a hold is on it (at a
 // fix ahead, or at the VOR inbound); off an arc, a radial is intercepted by carrying on round

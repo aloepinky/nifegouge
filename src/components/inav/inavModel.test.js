@@ -1,6 +1,6 @@
 import {
   SRT, angleDiff, bearing, cdi, distance, dmeOf, extentOf, fmt3, groundTrack, heading360, hintArc,
-  holdEntry, holdPattern, leadDme, leadRadial, nextTask, norm360, progress, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
+  customTask, holdEntry, holdPattern, leadDme, leadRadial, nextTask, norm360, progress, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
 } from './inavModel';
 
 const close = (a, b, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
@@ -355,5 +355,30 @@ describe('leads (FTI §605 and §607)', () => {
     expect(i.arc).toEqual({ dme: 12, clockwise: true });
     const a = nextTask({ kind: 'intercepts', radial: 90, inbound: false }, ac, ['arcing'], {}, rnd);
     expect(a.outbound).toBe(true);
+  });
+});
+
+describe('custom tasks', () => {
+  const base = { startRadial: 270, startDme: 10, hdg: 90 };
+  test('each kind says its clearance and starts where asked', () => {
+    const i = customTask({ ...base, kind: 'intercepts', radial: 45, inbound: true });
+    expect(i.clearance).toBe('Intercept the 045 radial inbound.');
+    close(dmeOf(i.start), 10);
+    close(radialOf(i.start), 270);
+    expect(i.start.hdg).toBe(90);
+    expect(customTask({ ...base, kind: 'point', fixRadial: 180, fixDme: 12 }).clearance).toBe('Proceed direct to the 180/12.');
+    const a = customTask({ ...base, kind: 'arcing', dme: 15, clockwise: true });
+    expect(a.clearance).toBe('Track outbound on the 270 radial. Arc clockwise at 15 DME.');
+    expect(a.outbound).toBe(true);
+    expect(customTask({ ...base, kind: 'arcing', dme: 15, clockwise: false, fixRadial: 200 }).clearance)
+      .toBe('Proceed direct to the 200/15. Arc counterclockwise at 15 DME.');
+    expect(customTask({ ...base, kind: 'holding', fixRadial: 90, fixDme: 8, toward: true, right: false }).clearance)
+      .toBe('Proceed direct to the 090/8 fix. Hold east of the 090/8 fix on the 090 radial, left turns, 1-minute legs.');
+    expect(customTask({ ...base, kind: 'holding', fixRadial: 90, fixDme: 0, right: true }).clearance)
+      .toBe('Hold east of the VOR on the 090 radial, right turns, 1-minute legs.');
+  });
+  test('what cannot be flown says why', () => {
+    expect(customTask({ ...base, kind: 'point', fixRadial: 270, fixDme: 10 }).error).toBeTruthy();
+    expect(customTask({ ...base, kind: 'arcing', dme: 10, clockwise: true }).error).toBeTruthy();
   });
 });
