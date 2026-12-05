@@ -109,6 +109,8 @@ function shuffledEps(eps) {
 // Whether a step advances the running count: a lettered sub-step does not, and nor does a step
 // printed with a number of its own.
 const counts = (row) => !row.sub && !row.num;
+// A tree path's ways, '' for none.
+const segsOf = (b) => (b ? b.split('/') : []);
 
 const stepLabel = (row, n) => (
   `${row.concur ? '†' : ''}${row.critical ? '*' : ''}${row.abbrev ? '#' : ''}${row.sub || row.num || n}.`
@@ -556,11 +558,38 @@ function Drill({
   // effect after `skip`.
   const [playing, setPlaying] = useState(null);
   // A decision tree (`ep.fork`, EP recognition's cards): the whole EP is shown, every branch,
-  // and once the steps before the tree are in the student picks the way it goes (`forkPick`).
-  // Only the fork's own branch has steps to do; the other is shown faded once picked.
+  // and once the steps before a decision are in the student picks the way it goes (`forkPick`).
+  // `fork` is the way this failure goes, as a path: 'drops/normal' is the first decision's way,
+  // then the way of the decision under it. A row's `branch` is its place in the tree, and an
+  // `opt` row (or a decision's `ask` buttons, the first decision only) is a way to pick. Only the
+  // steps on the path are done; a way ruled out is shown faded. `forkHint` is the way Hint rings.
   const [forkPick, setForkPick] = useState(null);
-  const forkDone = !!ep.fork && forkPick === ep.fork;
-  const steps = useMemo(() => ep.rows.filter((r) => r.id && (!ep.fork || !r.branch || r.branch === ep.fork)), [ep]);
+  const [forkHint, setForkHint] = useState(null);
+  const forkPath = ep.fork ? ep.fork.split('/') : [];
+  const picks = forkPick ? forkPick.split('/') : [];
+  const steps = useMemo(() => {
+    const path = ep.fork ? ep.fork.split('/') : [];
+    return ep.rows.filter((r) => r.id && segsOf(r.branch).every((x, j) => x === path[j]));
+  }, [ep]);
+  const onPath = (b) => segsOf(b).every((x, j) => x === forkPath[j]);
+  // Level j is decided once its way, and every way above it, is picked right.
+  const decided = (j) => picks.length > j && picks.slice(0, j + 1).every((x, i) => x === forkPath[i]);
+  // Off the path, at a turn already decided: faded.
+  const ruledOut = (b) => {
+    const s = segsOf(b);
+    const j = s.findIndex((x, i) => x !== forkPath[i]);
+    return j >= 0 && decided(j);
+  };
+  // Where level j is asked: its decision line or its first way.
+  const wayAt = (j) => ep.rows.findIndex((r) => (r.ask && j === 0)
+    || (r.opt && segsOf(r.opt).length === j + 1 && segsOf(r.opt).slice(0, j).every((x, i) => x === forkPath[i])));
+  const undecided = () => forkPath.findIndex((_, j) => !decided(j));
+  // The row nothing below may be done past until its level is picked.
+  const gateRow = () => {
+    const j = undecided();
+    const at = j < 0 ? -1 : wayAt(j);
+    return at < 0 ? Infinity : at;
+  };
 
   // `engine`: a model of the engines the poster draws live (the T-44C's starts,
   // T44C/t44cEngineStore.js). It hears which procedure is open, refuses a step's control while
@@ -716,6 +745,7 @@ function Drill({
     missedRef.current = new Set();
     setUnlocked(false);
     setForkPick(null);
+    setForkHint(null);
     setPlaying(null);
     setResetKey((k) => k + 1);
   };
@@ -1023,19 +1053,46 @@ function Drill({
       answer: (f) => answers[f],
     });
     const open = steps.find((s) => s.id === id);
-    // The tree is reached: nothing past it until the way is picked.
-    if (open && open.branch && ep.fork && !forkDone) return undefined;
+    // A decision is reached: nothing past it until its way is picked.
+    if (open && ep.rows.indexOf(open) > gateRow()) return undefined;
     return open;
   };
-  const forkWaiting = () => {
-    if (!ep.fork || forkDone) return false;
+  // The level of the tree waiting to be picked, -1 for none: the first one undecided, once every
+  // step above its decision is in (a decision with no step after it is asked all the same).
+  const askLevel = () => {
+    const j = undecided();
+    if (!ep.fork || j < 0) return -1;
+    const at = wayAt(j);
     const id = openStep(fields.filter((f) => !leftOpen.current.has(f)), {
       value: (f) => data[f], result: (f) => results[f], answer: (f) => answers[f],
     });
-    const open = steps.find((st) => st.id === id);
-    return !!open && !!open.branch;
+    const openAt = id ? ep.rows.findIndex((r) => r.id === id) : Infinity;
+    return at >= 0 && openAt > at ? j : -1;
   };
-  const pickFork = (id) => setForkPick(id);
+  const pickFork = (way) => {
+    setForkPick(way);
+    setForkHint(null);
+  };
+  // A step no control on the poster performs (`tap`, EP recognition): the line itself is the
+  // control, clicked on the card (the user, 2026-12-04: no button for every step). It fills the
+  // open step if it is that step, and is a wrong click on the open step if not.
+  const tapStep = (row) => {
+    if (locked || playing) return;
+    setHint(null);
+    setShown([]);
+    const open = nextOpen();
+    if (!open) return;
+    if (open.id !== row.id) {
+      missed(open.id);
+      return;
+    }
+    taken();
+    fire(open);
+    const next = { ...data, [open.id]: open.text };
+    setData(next);
+    if (open === steps[steps.length - 1]) check(next);
+    else setResults((r) => ({ ...r, [open.id]: 'correct' }));
+  };
 
   // Holds only part of its answer: pieces of a watch step, or fragments of a multi-control one.
   const isPartial = (s) => results[s.id] === 'partial' || !!watched.current[s.id]
@@ -1072,7 +1129,22 @@ function Drill({
   };
 
   const pressHint = () => {
-    if (locked) return;
+    // A card that opens on a control to work first (`lead`, EP recognition's secondaries): Hint
+    // rings that control while the card is locked.
+    if (locked) {
+      if (ep.lead) {
+        aim(ep.lead);
+        setHint(ep.lead);
+      }
+      return;
+    }
+    // At a decision, the right way is ringed on the card.
+    const level = askLevel();
+    if (level >= 0) {
+      setForkHint(forkPath.slice(0, level + 1).join('/'));
+      setHint(null);
+      return;
+    }
     const open = nextOpen();
     const text = open ? hintFor(open) : null;
     aim(text);
@@ -1120,7 +1192,7 @@ function Drill({
 
   const allAnswers = () => {
     setUnlocked(true);
-    if (ep.fork) setForkPick(ep.fork);
+    if (ep.fork) pickFork(ep.fork);
     watched.current = {};
     misses.current = 0;
     const next = { ...data, ...answers };
@@ -1134,6 +1206,7 @@ function Drill({
   const timing = (engine && engine.timing) || { lead: 3000, ring: 1200, gap: 2600 };
   const playEp = () => {
     setForkPick(null);
+    setForkHint(null);
     const next = { ...data };
     for (const f of fields) delete next[f];
     setData(next);
@@ -1166,8 +1239,9 @@ function Drill({
     }
     if (playing.phase === 'ring') {
       // Play takes the tree's right way itself, then rings on.
-      if (forkWaiting()) {
-        setForkPick(ep.fork);
+      const level = askLevel();
+      if (level >= 0) {
+        pickFork(forkPath.slice(0, level + 1).join('/'));
         const id = after(timing.ring, 'ring');
         return () => clearTimeout(id);
       }
@@ -1221,6 +1295,7 @@ function Drill({
     missedRef.current = new Set();
     setUnlocked(false);
     setForkPick(null);
+    setForkHint(null);
     setPlaying(null);
     setResetKey((k) => k + 1);
     // Abnormal Start from the EP list stays an EP (see `viaAbort`).
@@ -1244,10 +1319,12 @@ function Drill({
   };
 
   // Another procedure by id: the list's own, or a detour shown over the current card.
-  const openEp = (id) => {
+  // `unlocked` opens a recognition card already named (EP recognition's Choose EP).
+  const openEp = (id, how = {}) => {
     const i = eps.findIndex((e) => e.id === id);
     if (i >= 0) jump(i);
     else if (detours.some((d) => d.id === id)) go(pos, id);
+    if (how.unlocked) setUnlocked(true);
   };
 
   const cls = (f) => {
@@ -1343,7 +1420,7 @@ function Drill({
       <span className="epl-fork-ask">
         {row.ask.map((o) => (
           <button key={o.id} type="button" disabled={!live} onClick={live ? () => pickFork(o.id) : undefined}
-            className={picked === o.id ? (o.id === ep.fork ? 'correct-answer' : 'incorrect-answer') : ''}>
+            className={`${picked === o.id ? (o.id === forkPath[0] ? 'correct-answer' : 'incorrect-answer') : ''}${live && forkHint === o.id ? ' epl-hint' : ''}`}>
             {o.label}
           </button>
         ))}
@@ -1456,37 +1533,44 @@ function Drill({
   const crewRight = crewWho.filter((w) => w === 'RS' || w === 'PM');
   const crewObs = crewWho.includes('OBS');
 
-  const asking = !locked && !playing && forkWaiting();
+  const level = !locked && !playing ? askLevel() : -1;
+  const asking = level >= 0;
+  const gate = gateRow();
   let n = (ep.start || 1) - 1;
   const card = (
     <div className={`${cardClassFor(ep)}${locked ? ' epl-card--locked' : ''}`}>
       <div className="epl-card-title">
-        {locked ? 'What failed?' : ep.title}
+        {locked ? (ep.lead ? `${ep.lead}, then: what failed?` : 'What failed?') : ep.title}
         {nwcButton(ep.id, 'epl-nwc-btn epl-nwc-btn--title')}
       </div>
       {ep.rows.map((row, i) => {
-        // The tree (`ep.fork`): a branch the student has ruled out, or the other way once the
-        // right one is picked, is faded; a way's own line is picked by clicking it.
-        const off = !!ep.fork && !!row.branch && forkDone && row.branch !== ep.fork;
-        const waitsFork = !!ep.fork && !!row.branch && !forkDone;
+        // The tree (`ep.fork`): a way the student has ruled out is faded; a way's own line is
+        // picked by clicking it while its level is asked.
+        const off = !!ep.fork && ruledOut(row.branch);
+        const waitsFork = !!ep.fork && i > gate;
         if (row.decision || row.note) {
           const kind = row.decision ? 'epl-decision' : 'epl-note';
           const text = row.decision || row.note;
           if (row.opt) {
-            const pickedCls = forkPick === row.opt ? (row.opt === ep.fork ? ' correct-answer' : ' incorrect-answer') : '';
+            const s = segsOf(row.opt);
+            const j = s.length - 1;
+            const live = asking && j === level && onPath(s.slice(0, j).join('/'));
+            const mine = picks.length > j && picks[j] === s[j] && picks.slice(0, j).every((x, k) => x === s[k]);
+            const pickedCls = mine ? (onPath(row.opt) ? ' correct-answer' : ' incorrect-answer') : '';
             return (
-              <div key={i} className={`${kind} epl-fork-opt${asking ? ' epl-fork-opt--ask' : ''}${pickedCls}${off ? ' epl-fork--off' : ''}`}
-                role={asking ? 'button' : undefined} tabIndex={asking ? 0 : undefined}
-                title={asking ? 'Pick the way that applies' : undefined}
-                onClick={asking ? () => pickFork(row.opt) : undefined}
-                onKeyDown={asking ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFork(row.opt); } } : undefined}>
+              <div key={i} className={`${kind} epl-fork-opt${live ? ' epl-fork-opt--ask' : ''}${pickedCls}${off ? ' epl-fork--off' : ''}${live && forkHint === row.opt ? ' epl-hint' : ''}`}
+                role={live ? 'button' : undefined} tabIndex={live ? 0 : undefined}
+                title={live ? 'Pick the way that applies' : undefined}
+                onClick={live ? () => pickFork(row.opt) : undefined}
+                onKeyDown={live ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFork(row.opt); } } : undefined}>
                 {text}
               </div>
             );
           }
+          const live = !!row.ask && asking && level === 0;
           return (
-            <div key={i} className={`${kind}${off ? ' epl-fork--off' : ''}${row.ask && asking ? ' epl-fork-opt--ask' : ''}`}>
-              {text}{forkAsk(row, asking, forkPick)}
+            <div key={i} className={`${kind}${off ? ' epl-fork--off' : ''}${live ? ' epl-fork-opt--ask' : ''}`}>
+              {text}{forkAsk(row, live, picks[0])}
             </div>
           );
         }
@@ -1510,9 +1594,16 @@ function Drill({
         }
         // `shown`: a step printed on the card rather than recalled (EP recognition's steps that
         // are not memory items, the user, 2026-12-04); a click or Skip still marks it done.
+        // A `tap` step is clicked on the card itself (see `tapStep`), and Hint rings it there.
         if (row.shown) {
+          const tap = row.tap && !locked && !off ? () => tapStep(row) : null;
+          const hinted = tap && hint === row.text;
           return (
-            <div key={row.id} className={`epl-step epl-step--read${off ? ' epl-fork--off' : ''}`}>
+            <div key={row.id} className={`epl-step epl-step--read${tap ? ' epl-step--tap' : ''}${hinted ? ' epl-hint' : ''}${off ? ' epl-fork--off' : ''}`}
+              role={tap ? 'button' : undefined} tabIndex={tap ? 0 : undefined}
+              title={tap ? 'Click to do this step' : undefined}
+              onClick={tap || undefined}
+              onKeyDown={tap ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } } : undefined}>
               <span className="epl-num">{stepLabel(row, n)}</span>
               <span className={`epl-read ${readMark(row.id)}`}>{row.text}</span>
               {nwcButton(row.id)}
@@ -1608,7 +1699,9 @@ function Drill({
             {/* The card hugs its own steps — a four-step EP is a four-step box. The RESERVATION
                 is the slot around it, which is always as tall as the longest EP, so everything
                 below sits at the same place whichever procedure is showing. */}
-            <div className="epl-card-slot" style={cardMin ? { minHeight: cardMin + (calls ? CALL_ROOM : 0) } : undefined}>
+            {/* EP recognition's cards run from three steps to twenty-eight and it has no
+                Previous/Next to hold still, so its card is only as tall as itself. */}
+            <div className="epl-card-slot" style={cardMin && !recognize ? { minHeight: cardMin + (calls ? CALL_ROOM : 0) } : undefined}>
               {crew ? (
                 <div className="epl-crew">
                   {card}

@@ -20,7 +20,10 @@
 //                   from NO CONTROL because the fix is a settings list, not a new record.
 //                   Compared the way gradeAnswer compares, which is to say case and punctuation
 //                   are ignored — "CLOSED" answers a step written "Closed".
-//   CANNOT FINISH   the EP cannot be clicked through end to end. NO CONTROL says every step has
+//   CANNOT FINISH   the EP cannot be clicked through end to end.
+//
+// A `tap` step (EP recognition's, set where nothing on the poster claims a printed step) is
+// clicked on the card, so it needs no record. NO CONTROL says every step has
 //                   something that claims it; this walks the page's own rule and says the
 //                   sequence actually works.
 //
@@ -103,6 +106,8 @@ for (const school of SCHOOLS) {
       // The whole step, setting included: a record answers only the settings it lists for a
       // control (`matches` → `settingOk`), which is how two targets share one control word.
       const text = answers[target];
+      // A `tap` step (EP recognition) is clicked on the card itself: nothing on the panel does it.
+      if (steps.find((s) => s.id === target).tap) { data[target] = text; continue; }
       const want = controlOf(text);
       const rec = records.find((r) => matches(r, text, aliases));
       if (!rec) return `${ep.title} :: nothing claims "${text}"`;
@@ -145,6 +150,7 @@ for (const school of SCHOOLS) {
 
     const steps = ep.rows.filter((r) => r.id);
     steps.forEach((step) => {
+      if (step.tap) return;
       // On the bare control first, then on the whole step. A record answers only the settings it
       // lists for a control, so a step whose control is claimed but whose setting nobody lists is
       // NO SETTING, and since the page's own matcher refuses it, it is as unclickable as NO

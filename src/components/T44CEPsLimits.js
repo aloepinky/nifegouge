@@ -6,7 +6,7 @@ import { T44C_HOLLYWOOD, T44C_MEMORY_NORMALS } from './T44C/t44cNormals';
 import { T44C_CASES } from './T44C/t44cCases';
 import { SCENARIOS } from './T44C/t44cEngine';
 import { createT44CEngine, RANDOM } from './T44C/t44cEngineStore';
-import { EP_CHOICES, FAILURES, PHASES, SCENARIOS as REC_SCENARIOS, SIDES as FAILED_SIDES, scenarioById, T44C_RECOGNITION } from './T44C/t44cRecognition';
+import { CHOOSE, EP_CHOICES, FAILURES, PHASES, SCENARIOS as REC_SCENARIOS, SIDES as FAILED_SIDES, scenarioById, T44C_RECOGNITION } from './T44C/t44cRecognition';
 import { createRecognitionStore } from './T44C/t44cRecognitionStore';
 import { T44C_POSTER, T44C_ALIASES, t44cRegion } from './T44C/t44cPoster';
 import ActionButtons from './epsLimits/ActionButtons';
@@ -176,12 +176,19 @@ function PlayControls({ playing, play, pause, resume }) {
 
 const pickFrom = (list) => list[Math.floor(Math.random() * list.length)];
 
-// The picks, laid out as the user drew them (2026-12-04): Random EP on its own; Stage and
+// The picks, laid out as the user drew them (2026-12-04): Random EP and Choose EP; Stage and
 // Failure?; EP? and Side?; then Check, Reveal and Play. Stage shows the card's stage (Random EP fills it);
-// choosing one opens this failure at it, else another failure there.
+// choosing one opens this failure at it, else another failure there. Choose EP (the user,
+// 2026-12-04: a way to pick the EP to watch) opens that failure named, at this stage if it has
+// it, else its first, ready for Play; it always reads "Choose EP", so it never gives the card
+// away. What a step finds that the panel does not draw (a visual check) shows under the stage.
+const NO_ENGINE = { subscribe: () => () => {}, getSnapshot: () => null };
+
 function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, resume, openEp }) {
   const [pick, setPick] = useState({ failed: '', side: '', ep: '' });
   const [marks, setMarks] = useState({});
+  const e = engine || NO_ENGINE;
+  const said = useSyncExternalStore(e.subscribe, () => (e.getSnapshot() || {}).said || '');
   const scn = scenarioById(epId);
   if (!scn) return null;
   const truth = () => {
@@ -208,6 +215,10 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
   const reveal = () => { fillAnswer(); unlock(); };
   const playIt = () => { fillAnswer(); play(); };
   const random = () => openEp(pickFrom(REC_SCENARIOS.filter((x) => x.id !== epId)).id);
+  const choose = (failure) => {
+    const at = REC_SCENARIOS.filter((x) => x.failure === failure);
+    if (at.length) openEp((at.find((x) => x.phase === scn.phase) || at[0]).id, { unlocked: true });
+  };
   const chooseStage = (st) => {
     const same = REC_SCENARIOS.find((x) => x.failure === scn.failure && x.phase === st);
     openEp(same ? same.id : pickFrom(REC_SCENARIOS.filter((x) => x.phase === st)).id);
@@ -220,20 +231,25 @@ function RecognitionPick({ engine, epId, locked, unlock, playing, play, pause, r
   const top = (
     <div className="t44c-rec-row">
       <button type="button" className="t44c-rec-random" onClick={random} title="Start again with a different failure">Random EP</button>
+      <select aria-label="Choose EP" className="t44c-rec-pick" value="" onChange={(ev) => choose(ev.target.value)}>
+        <option value="">Choose EP</option>
+        {CHOOSE.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+      </select>
     </div>
   );
   const controls = <PlayControls playing={playing} play={playIt} pause={pause} resume={resume} />;
   if (!locked) {
     const t = truth();
     const failure = FAILURES[t.failed.includes(pick.failed) ? pick.failed : t.failed[0]];
-    const sideLabel = (FAILED_SIDES.find((x) => x.id === t.side) || {}).label;
+    const sideLabel = t.side === 'N' ? '' : (FAILED_SIDES.find((x) => x.id === t.side) || {}).label;
     return (
       <div className="t44c-rec">
         {top}
         <div className="t44c-rec-row">
           {stage}
-          <span className="t44c-rec-said">{failure && `${sideLabel}: ${failure.label.toLowerCase()}.`}</span>
+          <span className="t44c-rec-said">{failure && (sideLabel ? `${sideLabel}: ${failure.label.toLowerCase()}.` : `${failure.label}.`)}</span>
         </div>
+        {said && <p className="t44c-rec-found" role="status">{said}</p>}
         {failure && <p className="t44c-rec-why">{failure.why} <span className="t44c-rec-ref">{failure.ref}</span></p>}
         <div className="t44c-rec-row">{controls}</div>
       </div>

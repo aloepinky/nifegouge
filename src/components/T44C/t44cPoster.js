@@ -50,9 +50,16 @@ export const T44C_POSTER = {
       // the instructor station's repeater draws them. `around` is the centre and the size.
       // The two PFDs' screens, put out by a failed current limiter in EP recognition (NATOPS
       // Figure 15.13-1: PILOT PFD on the left, COPILOT PFD on the right).
+      // The three green GEAR DOWN lights and the red light in the landing gear handle are painted
+      // lit; EP recognition puts them out (`lamp`, drawn round) with the gear up or where the
+      // handle says (t44cRecognition.js GEAR_GREENS, GEAR_HANDLE).
       screens: [
         { id: 'LH PFD', box: [0.132, 0.258, 0.124, 0.342] },
         { id: 'RH PFD', box: [0.746, 0.258, 0.124, 0.342] },
+        { id: 'GEAR NOSE', box: [0.5391, 0.7774, 0.0098, 0.0209], lamp: true },
+        { id: 'GEAR LEFT', box: [0.5325, 0.8023, 0.0098, 0.0209], lamp: true },
+        { id: 'GEAR RIGHT', box: [0.5457, 0.8023, 0.0098, 0.0209], lamp: true },
+        { id: 'GEAR HANDLE', box: [0.5955, 0.7800, 0.0116, 0.0160], lamp: true },
       ],
       readouts: [
         ...[['itt', 0.3021], ['trq', 0.3990], ['np', 0.4965], ['n1', 0.5940]].flatMap(([gauge, cy]) => [
@@ -70,6 +77,13 @@ export const T44C_POSTER = {
         around('R.gen', 0.1667, 0.7130, 0.030, 0.030),
         // The prop deice ammeter, on the dial's face.
         around('B.prop', 0.0760, 0.8500, 0.026, 0.030),
+        // EP recognition's pressurization: altitude over the pilot's PFD altitude window, cabin
+        // altitude over the cabin dial's hub with the differential under it, and the cabin rate
+        // of climb under its dial's hub.
+        around('A.alt', 0.2344, 0.3613, 0.030, 0.026),
+        around('C.cabin', 0.5317, 0.8870, 0.026, 0.022),
+        around('C.diff', 0.5317, 0.9200, 0.018, 0.022),
+        around('C.climb', 0.4790, 0.9220, 0.026, 0.022),
       ],
       // The stopwatch: an iPad on a stand left of the pilot's PFD, over the bare panel and the
       // headset jack, which carry no target. It answers for the elapsed time clock itself.
@@ -91,7 +105,7 @@ export const T44C_POSTER = {
           // step is "climb at Vx UNTIL the warnings cease" and you are working both. Each supplies
           // its own half of the step's text and the box stays yellow until the other arrives.
           actions: ['Airspeed', 'Continue Climb at Vx Until All Visual And Voice Warnings Cease', 'Flight Instruments', 'PFDs/FGP/ESIS', 'Instruments/Nacelles', 'PFD'],
-          values: { Airspeed: ['As Required (VXSE Or VYSE)', 'As Required'] },
+          values: { Airspeed: ['As Required (VXSE Or VYSE)', 'As Required', '120 KIAS Recommended (155 KIAS maximum)'] },
           fills: { 'Continue Climb at Vx Until All Visual And Voice Warnings Cease': 'Continue Climb at Vx' } },
         // One target, two controls, and a settings list for each — see `valuesFor` in
         // controlMatch.js. Pitch and bank are read off one sphere, so splitting it into two boxes
@@ -168,7 +182,8 @@ export const T44C_POSTER = {
           action: 'Stop the aircraft and set the parking brake.', also: ['Parking Brake'], values: ['SET', 'RELEASED'] },
 
         { box: [0.592, 0.764, 0.019, 0.121], label: 'Landing gear handle',
-          action: 'Landing Gear', also: ['Landing gear', 'Gear'], values: ['UP', 'As Required', 'DOWN', 'DOWN/LOCKED'] },
+          action: 'Landing Gear', also: ['Landing gear', 'Gear', 'Landing Gear Handle'],
+          values: ['UP', 'As Required', 'DOWN', 'DOWN/LOCKED', 'Ensure selected UP', 'DN', 'Select UP'] },
         { box: [0.629, 0.769, 0.011, 0.027], label: 'Vent blower',
           action: 'Vent Blower', actions: ['Vent Blower', 'Environmental Controls'], values: ['AUTO', 'SET'] },
         { box: [0.715, 0.737, 0.03, 0.059], label: 'Cabin temperature mode',
@@ -177,7 +192,7 @@ export const T44C_POSTER = {
         // the step moves them together, so a target per switch would be two things nobody can hit
         // where one thing everybody can hit says the same.
         { box: [0.626, 0.839, 0.031, 0.036], label: 'Bleed air valves',
-          action: 'Bleed air valve', values: ['Closed', 'OPEN or CLOSED'] },
+          action: 'Bleed air valve', also: ['Bleed air valves'], values: ['Closed', 'OPEN or CLOSED', 'Checked', 'As required'] },
 
         // ---- For the normal checklists (Hollywood). Boxes ROUGH, placed 2026-10-12 off a grid
         // and not yet checked by eye: tune them with ?spots before trusting them. ----
@@ -243,6 +258,18 @@ export const T44C_POSTER = {
           action: 'L CHIP DETECT', actions: ['L CHIP DETECT', 'Annunciator Panel'] },
         { id: 'ann-r-chip-detect', box: [0.2647 + 11 * 0.03074, 0.062, 0.029, 0.025], label: 'R CHIP DETECT light',
           action: 'R CHIP DETECT', actions: ['R CHIP DETECT', 'Annunciator Panel'] },
+        // ALT WARN, cell 22 of the lamp-test grid, lit by EP recognition's cabin altitude.
+        { id: 'ann-alt-warn', box: [0.2647 + 7 * 0.03074, 0.062, 0.029, 0.025], label: 'ALT WARN light',
+          action: 'ALT WARN', actions: ['ALT WARN', 'Annunciator Panel'] },
+        // Breakers EP recognition's steps pull or check (NATOPS §15.18, §16.5): PRESS CONTROL by the
+        // bleed air valve switches and LDG GR by the subpanel lights breakers. Placed by eye.
+        { id: 'press-control-cb', box: [0.6975, 0.848, 0.010, 0.022], label: 'PRESS CONTROL circuit breaker',
+          action: 'PRESS CONTROL circuit breaker', values: ['Pull'] },
+        { id: 'ldg-gr-cb', box: [0.634, 0.897, 0.010, 0.022], label: 'LDG GR circuit breaker',
+          action: 'Landing gear relay circuit breaker', also: ['Landing gear relay circuit breaker (LDG GR)'], values: ['Check', 'Pull'] },
+        // GEAR under IND among the copilot's breakers, read as the landing gear indicator breaker.
+        { id: 'gear-ind-cb', box: [0.8497, 0.848, 0.010, 0.022], label: 'GEAR (indicator) circuit breaker',
+          action: 'Landing gear indicator circuit breaker', values: ['Check'] },
         // FAULT WARNING sits apart, left of the panel. Pressing it is how Before Start 9 ends and
         // seeing it flash is part of Before Start 10, so it does not answer for the panel.
         { id: 'ann-fault-warning', box: [0.228, 0.036, 0.024, 0.037], label: 'FAULT WARNING light',
@@ -258,14 +285,15 @@ export const T44C_POSTER = {
         // reads cabin altitude and differential here and oxygen pressure on the side panel, so
         // each gauge supplies its half and the step needs both.
         { box: [0.512, 0.859, 0.04, 0.086], label: 'Cabin altitude and differential',
-          action: 'Pressurization/Oxygen', actions: ['Pressurization/Oxygen', 'Cabin Altitude'], fills: 'Pressurization/', values: ['CHECKED'] },
+          action: 'Pressurization/Oxygen', actions: ['Pressurization/Oxygen', 'Cabin Altitude'], fills: { 'Pressurization/Oxygen': 'Pressurization/' }, values: ['CHECKED'] },
         // The flight guidance panel (FGP), a target per control a checklist names, replacing one
         // box over the whole panel (the user, 2026-10-30): Before Takeoff 1 engages the autopilot
         // on AP, disconnects it with the control wheel's button and then the YD/AP DISC bar, and
         // presses each FD; Before Takeoff 13 sets SPEED, HDG and ALT. 2026-10-30, drawn and
         // checked by eye.
         { id: 'fgp-ap', box: [0.609, 0.157, 0.013, 0.019], label: 'AP button',
-          action: 'Autopilot/Yaw Damp', values: ['CHECKED/DISENGAGED'] },
+          action: 'Autopilot/Yaw Damp', actions: ['Autopilot/Yaw Damp', 'Autopilot'],
+          values: { 'Autopilot/Yaw Damp': ['CHECKED/DISENGAGED'], Autopilot: ['As required'] } },
         { id: 'fgp-yd', box: [0.573, 0.157, 0.013, 0.019], label: 'YD button',
           action: 'Yaw damp', values: ['Off'] },
         { id: 'fgp-disc', box: [0.603, 0.186, 0.025, 0.025], label: 'YD/AP DISC bar',
@@ -357,7 +385,7 @@ export const T44C_POSTER = {
         // each meter (the user, 2026-11-04); a press shows that meter's volts in the engine model
         // whatever step is open, as the real button does (`engineInput`).
         { box: [0.099, 0.693, 0.09, 0.066], label: 'Generator volt-loadmeters',
-          action: 'Generator Load', also: ['Operating generator'], values: ['CHECKED', 'Ensure load below 1.0'] },
+          action: 'Generator Load', also: ['Operating generator', 'Recheck loadmeters.'], values: ['CHECKED', 'Ensure load below 1.0'] },
         { id: 'volts-l', box: [0.0952, 0.7593, 0.014, 0.028], label: 'Left PRESS FOR VOLTS button',
           action: 'Generator Voltages', actions: ['Generator Voltages', 'Left Generator Voltage'], values: ['CHECKED'], engineInput: { pressVolts: 'L' } },
         { id: 'volts-r', box: [0.1417, 0.7593, 0.014, 0.028], label: 'Right PRESS FOR VOLTS button',
@@ -367,14 +395,16 @@ export const T44C_POSTER = {
         // The BATT gauge reads volts on its left scale and amps on its right, so it is both the
         // battery ammeter and the battery voltage Start step 3 checks (the user, 2026-10-30).
         { id: 'batt-ammeter', box: [0.057, 0.696, 0.038, 0.082], label: 'Battery volt-ammeter',
-          action: 'Battery Ammeter', actions: ['Battery Ammeter', 'Battery Voltage', 'Current limiter (battery ammeter)'],
+          action: 'Battery Ammeter', actions: ['Battery Ammeter', 'Battery Voltage', 'Current limiter (battery ammeter)'], also: ['Battery/ammeter'],
           values: { 'Current limiter (battery ammeter)': ['Check for indication of discharging battery'] } },
         { id: 'prop-amps', box: [0.055, 0.818, 0.042, 0.062], label: 'Prop deice ammeter',
           action: 'Prop Amps' },
         { id: 'flap-indicator', box: [0.489, 0.752, 0.039, 0.081], label: 'Flap position indicator',
           action: 'Flap Position Indicator' },
         { id: 'gear-lights', box: [0.532, 0.775, 0.025, 0.053], label: 'Gear down lights',
-          action: 'Gear Down Lights' },
+          action: 'Gear Down Lights',
+          also: ['Cockpit landing gear position indicators', 'Conduct press-to-test checks for faulty bulbs in position light indicators.'],
+          values: ['Check'] },
         { id: 'cabin-climb', box: [0.46, 0.861, 0.038, 0.084], label: 'Cabin rate of climb',
           action: 'Cabin Climb' },
         // The LIGHTS panel, a switch apiece: every one answers a Lights step, and the steps
@@ -397,11 +427,12 @@ export const T44C_POSTER = {
         { box: [0.259, 0.826, 0.012, 0.024], label: 'De-ice cycle',
           action: 'DE-ICE CYCLE', actions: ['DE-ICE CYCLE', 'Anti-Ice/Deice', 'Anti-Ice/Deice/Radar'], values: ['SINGLE, Then MANUAL'] },
         { box: [0.352, 0.827, 0.013, 0.024], label: 'Autofeather',
-          action: 'Autofeather', also: ['Autofeather/Autoignition'], values: ['ARMED', 'OFF', 'CHECKED/OFF'] },
+          action: 'Autofeather', also: ['Autofeather/Autoignition', 'Autofeather switch'],
+          values: ['ARMED', 'OFF', 'CHECKED/OFF', 'As required', 'Hold in TEST until the prop feathers'] },
         { box: [0.382, 0.826, 0.012, 0.024], label: 'Prop governor test',
           action: 'Overspeed Governors', values: ['CHECKED'] },
         { box: [0.448, 0.828, 0.01, 0.018], label: 'Prop sync',
-          action: 'Prop Sync', values: ['OFF'] },
+          action: 'Prop Sync', values: ['OFF', 'As required'] },
         { box: [0.259, 0.883, 0.028, 0.034], label: 'Pitot heat',
           action: 'LEFT & RIGHT PITOT', actions: ['LEFT & RIGHT PITOT', 'Anti-Ice/Deice', 'Anti-Ice/Deice/Radar'], values: ['ON', 'OFF', 'SET', 'CHECKED AS REQUIRED'] },
         { box: [0.291, 0.883, 0.029, 0.035], label: 'Fuel control heat',
@@ -413,7 +444,7 @@ export const T44C_POSTER = {
         { id: 'ice-vane-r', box: [0.229, 0.932, 0.045, 0.046], label: 'Right engine ice vane control',
           action: 'Right Ice Vane', actions: ['Right Ice Vane', 'Anti-Ice/Deice', 'Anti-Ice/Deice/Radar'] },
         { box: [0.325, 0.883, 0.011, 0.033], label: 'Prop deice',
-          action: 'Propeller deicer', actions: ['Propeller deicer', 'Anti-Ice/Deice', 'Anti-Ice/Deice/Radar'], also: ['Propeller deice'], values: ['ON', 'OFF (if not previously secured)'] },
+          action: 'Propeller deicer', actions: ['Propeller deicer', 'Anti-Ice/Deice', 'Anti-Ice/Deice/Radar'], also: ['Propeller deice', 'Prop deice switch'], values: ['ON', 'OFF (if not previously secured)', 'Check Position'] },
         { box: [0.34, 0.882, 0.012, 0.035], label: 'Stall heat',
           action: 'Stall Heat', actions: ['Stall Heat', 'Anti-Ice/Deice', 'Anti-Ice/Deice/Radar'], values: ['ON'] },
         { box: [0.365, 0.886, 0.029, 0.036], label: 'Engine lip boots',
@@ -435,8 +466,8 @@ export const T44C_POSTER = {
       spots: [
         { box: [0.11, 0.02, 0.31, 0.3], label: 'Power levers',
           action: 'Power Lever', actions: ['Power Lever', 'Power Quadrant'],
-          also: ['Power Levers', 'Power Lever (Failed Engine)', 'Power'],
-          values: ['IDLE', 'As Required', 'Max Continuous',
+          also: ['Power Levers', 'Power Lever (Failed Engine)', 'Power', 'Power lever (operating engine)'],
+          values: ['IDLE', 'As Required', 'Max Continuous', 'Ensure a minimum of 500 lb.ft.',
             'Max Continuous, Establish Positive Rate Of Climb (VXSE Minimum)', 'As required, Establish Positive Rate of Climb (VX minimum)', 'SET'] },
         { box: [0.2914, 0.3697, 0.164, 0.12], label: 'Reverse',
           action: 'Reverse', values: ['As Required'] },
@@ -452,10 +483,10 @@ export const T44C_POSTER = {
             // Prop Linkage Failure, two sentences done on the lever (NATOPS §15.14.2).
             'Manipulate the prop lever to positively determine if the cockpit-prop control is lost.',
             "If cockpit prop control is lost and rpm remains within safe limits, match the opposite prop's speed with the uncontrolled one and land as soon as practicable."],
-          values: ['FEATHER', 'Full Forward', '1900 RPM', 'CHECKED', '1,900 rpm'] },
+          values: ['FEATHER', 'Full Forward', '1900 RPM', 'CHECKED', '1,900 rpm', 'Unfeather'] },
         { box: [0.71, 0.07, 0.263, 0.248], label: 'Condition levers',
           action: 'Condition Lever', actions: ['Condition Lever', 'Power Quadrant'],
-          also: ['Condition Levers', 'Condition Lever (Failed Engine)', 'Right Condition Lever'],
+          also: ['Condition Levers', 'Condition Lever (Failed Engine)', 'Right Condition Lever', 'Condition lever (failed prop)'],
           values: ['FUEL CUTOFF', 'LOW IDLE', 'FUEL CUTOFF (Dec. Below 790°C)', 'HIGH IDLE'] },
         { box: [0.653, 0.462, 0.17, 0.123], label: 'Flap handle',
           action: 'Flaps',
@@ -496,15 +527,15 @@ export const T44C_POSTER = {
         // Each pump also answers for itself by side, which Before Start 8 (boost pumps) and After
         // Start 6 (transfer pumps) ask for one at a time, to light what each one moves.
         { id: 'boost-left', box: [0.132, 0.339, 0.044, 0.073], label: 'Left boost pump',
-          action: 'Boost Pumps', actions: ['Boost Pumps', 'Fuel Panel', 'Left Boost Pump'], also: ['Failed boost pump'], values: ['OFF'] },
+          action: 'Boost Pumps', actions: ['Boost Pumps', 'Fuel Panel', 'Left Boost Pump'], also: ['Failed boost pump', 'Boost pump'], values: ['OFF', 'ON'] },
         { id: 'boost-right', box: [0.813, 0.346, 0.046, 0.066], label: 'Right boost pump',
-          action: 'Boost Pumps', actions: ['Boost Pumps', 'Fuel Panel', 'Right Boost Pump'], also: ['Failed boost pump'], values: ['OFF'] },
+          action: 'Boost Pumps', actions: ['Boost Pumps', 'Fuel Panel', 'Right Boost Pump'], also: ['Failed boost pump', 'Boost pump'], values: ['OFF', 'ON'] },
 
         // Normal checklists. Rough, 2026-10-12: tune with ?spots.
         { id: 'transfer-left', box: [0.13, 0.209, 0.048, 0.069], label: 'Left transfer pump',
-          action: 'Transfer Pumps', actions: ['Transfer Pumps', 'Fuel Panel', 'Left Transfer Pump'], also: ['Transfer pump'], values: ['CHECKED/AUTO', 'OFF', 'OVERRIDE'] },
+          action: 'Transfer Pumps', actions: ['Transfer Pumps', 'Fuel Panel', 'Left Transfer Pump'], also: ['Transfer pump'], values: ['CHECKED/AUTO', 'OFF', 'OVERRIDE', 'AUTO'] },
         { id: 'transfer-right', box: [0.813, 0.201, 0.046, 0.081], label: 'Right transfer pump',
-          action: 'Transfer Pumps', actions: ['Transfer Pumps', 'Fuel Panel', 'Right Transfer Pump'], also: ['Transfer pump'], values: ['CHECKED/AUTO', 'OFF', 'OVERRIDE'] },
+          action: 'Transfer Pumps', actions: ['Transfer Pumps', 'Fuel Panel', 'Right Transfer Pump'], also: ['Transfer pump'], values: ['CHECKED/AUTO', 'OFF', 'OVERRIDE', 'AUTO'] },
         // FUEL QUANTITY TOTAL-NACELLE (NATOPS §2.9.8): Before Takeoff checks both, and the climb
         // and cruise Instruments/Nacelles put it back to TOTAL. `free`, as no step's control is
         // it. 2026-11-08, placed by eye off the drawing.
@@ -516,7 +547,7 @@ export const T44C_POSTER = {
         { id: 'transfer-test', box: [0.468, 0.21, 0.056, 0.095], label: 'Transfer test switch',
           action: 'Transfer Test' },
         { box: [0.811, 0.473, 0.048, 0.072], label: 'Crossfeed',
-          action: 'Crossfeed', actions: ['Crossfeed', 'Fuel Panel'], values: ['CHECKED/AUTO', 'CLOSED', 'OPEN', 'As required'] },
+          action: 'Crossfeed', actions: ['Crossfeed', 'Fuel Panel'], values: ['CHECKED/AUTO', 'CLOSED', 'OPEN', 'As required', 'AUTO'] },
         { id: 'fuel-qty-left', box: [0.201, 0.261, 0.203, 0.258], label: 'Left fuel quantity',
           action: 'Fuel Quantity', actions: ['Fuel Quantity', 'Instruments/Nacelles', 'Left Fuel Quantity'], also: ['Fuel Quantity Indicators', 'Fuel Quantity (Current Limiters)'],
           values: ['___ LBS, ___ LBS REQUIRED', 'Checked', 'CHECKED'] },
@@ -563,8 +594,10 @@ export const T44C_POSTER = {
         // Abnormal Start names the starter on two steps running. Both are answered by clicking
         // it twice: a click fills the open step and the next click moves to the next open one.
         { box: [0.164, 0.041, 0.149, 0.032], label: 'Ignition and engine start',
-          action: 'Starter', actions: ['Starter', 'Electrical Panel'], also: ['Right Starter', 'Left Starter'],
-          values: ['Starter Only (For The Remainder Of The 40 Seconds)', 'Off (at 40 seconds)', 'On, Ignition, rotation', 'OFF', 'SET'] },
+          action: 'Starter', actions: ['Starter', 'Electrical Panel'],
+          also: ['Right Starter', 'Left Starter', 'Starter (failed engine)', 'Starter (N1 above 50 percent)'],
+          values: ['Starter Only (For The Remainder Of The 40 Seconds)', 'Off (at 40 seconds)', 'On, Ignition, rotation', 'OFF', 'SET',
+            'IGN & ENG START (check ignition indicator light on)'] },
         { box: [0.164, 0.134, 0.149, 0.035], label: 'Engine auto ignition',
           action: 'Autoignition', actions: ['Autoignition', 'Electrical Panel'], values: ['ARMED', 'OFF'] },
         // NATOPS §20.4.1 calls this out by name: "MIC MASK/BOOM Selector Switch -- This two
@@ -574,7 +607,7 @@ export const T44C_POSTER = {
         // regulator on the side console (§2.19.2), which the sheet does not draw — a named control
         // that is drawn gets a target even when its partner is missing.
         { id: 'mic-pilot', box: [0.363, 0.478, 0.025, 0.022], label: "Pilot's MIC MASK/BOOM",
-          action: 'Oxygen Mask/MIC Switches (100 Percent)', also: ['Oxygen Mask Mic'],
+          action: 'Oxygen Mask/MIC Switches (100 Percent)', also: ['Oxygen Mask Mic', 'Oxygen masks/MIC switches (100 percent)'],
           actions: ['Oxygen Mask/MIC Switches (100 Percent)', "Pilot's MIC Switch"], values: ['As Required', 'CHECKED/OPEN'] },
         // The same control drawn twice, so the same settings: a record answers only the settings
         // it lists (controlMatch.js `settingsFor`), and the copilot's listing one fewer made it
@@ -596,8 +629,13 @@ export const T44C_POSTER = {
         // control word with the cabin pressure controller below, and the two divide the
         // Pressurization steps by setting (controlMatch.js `settingOk`): DUMP is this switch
         // alone, SET and CHECKED the controller alone. The user's ruling, 2026-10-13.
+        // Loss of Pressurization's press dump test switch (NATOPS §15.18) is this switch too.
         { box: [0.36, 0.902, 0.048, 0.037], label: 'Cabin pressure control switch',
-          action: 'Pressurization', values: ['DUMP'] },
+          action: 'Pressurization', actions: ['Pressurization', 'Press dump test switch'],
+          values: { Pressurization: ['DUMP'], 'Press dump test switch': ['TEST (hold 15 seconds)'] } },
+        // The LDG GEAR MOTOR breaker (NATOPS §16.5.2 step 3). Placed by eye.
+        { id: 'ldg-gear-motor-cb', box: [0.5426, 0.7473, 0.030, 0.022], label: 'LDG GEAR MOTOR circuit breaker',
+          action: 'Landing gear motor circuit breaker', values: ['Check'] },
 
         // Normal checklists. Rough, 2026-10-12: tune with ?spots. The two generator switches sit
         // on the master-switch bar, inside the gang bar's box, so they come after it and are drawn
@@ -610,9 +648,10 @@ export const T44C_POSTER = {
         { id: 'batt', box: [0.127, 0.336, 0.038, 0.032], label: 'BATT switch',
           action: 'Battery' },
         { box: [0.218, 0.341, 0.04, 0.032], label: 'GEN NO 1 (left)',
-          action: 'Left Generator', actions: ['Left Generator', 'Electrical Panel'], values: ['RESET, ON. Switch, light, load'] },
+          action: 'Left Generator', actions: ['Left Generator', 'Electrical Panel', 'Generator (failed engine)', 'Generator'],
+          values: ['RESET, ON. Switch, light, load'] },
         { box: [0.314, 0.341, 0.041, 0.03], label: 'GEN NO 2 (right)',
-          action: 'Right Generator', actions: ['Right Generator', 'Electrical Panel'],
+          action: 'Right Generator', actions: ['Right Generator', 'Electrical Panel', 'Generator (failed engine)', 'Generator'],
           values: ['Reset, On. Switch, Light, Load', 'Load below .5, OFF', 'Reset, On', 'OFF', 'RESET, ON. Switch, light, load'] },
         { box: [0.477, 0.01, 0.494, 0.403], label: 'FMS',
           action: 'FMS', values: ['CHECKED/SET', 'SET'] },
@@ -623,7 +662,8 @@ export const T44C_POSTER = {
         { id: 'tacan', box: [0, 0.53, 0.486, 0.121], label: 'TACAN',
           action: 'Radios/NAVAIDs', actions: ['Radios/NAVAIDs', 'TACAN'], values: ['SET'] },
         { id: 'cabin-controller', box: [0.145, 0.915, 0.052, 0.039], label: 'Cabin pressure controller',
-          action: 'Pressurization', values: ['SET', 'CHECKED', 'CHECKED/DEPRESSURIZED'] },
+          action: 'Pressurization', actions: ['Pressurization', 'Pressurization controller'],
+          values: { Pressurization: ['SET', 'CHECKED', 'CHECKED/DEPRESSURIZED'], 'Pressurization controller': ['Checked'] } },
         // RATE INC, bottom left of the pressurization panel, which Before Takeoff 7 sets to
         // mid-travel. 2026-10-30, drawn and checked by eye.
         { id: 'rate-knob', box: [0.058, 0.958, 0.042, 0.036], label: 'Cabin rate control knob',
@@ -699,9 +739,6 @@ export const T44C_POSTER = {
     { label: 'Descend', action: 'Descend', values: ['As Required'], ep: true },
     { label: 'Evacuate Aircraft', action: 'Evacuate Aircraft', ep: true },
     { label: 'Land ASAP', action: 'Land as soon as possible.', ep: true },
-    { label: 'Land As Soon As Practicable', action: 'Land as soon as practicable.', ep: true },
-    // The Chip Detector EP with no secondary indications (NATOPS §15.9.1).
-    { label: "Engine at AC's Discretion", action: 'Engine may be used at the discretion of the aircraft commander for situations requiring power.', ep: true },
     { label: 'Emer Shutdown Checklist', action: 'Emergency Shutdown Checklist', values: ['Execute'], ep: true },
     { label: 'Alt Prop Feather Checklist', action: 'Alternate Prop Feather Checklist', values: ['As Required'], ep: true },
 

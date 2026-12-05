@@ -883,7 +883,22 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   the failure, then each step (EPDrill `playEp`: Hint's ring, then Skip's fill, `PLAY` timings),
   with Pause/Resume/Restart. Steps move the gauges by `EFFECTS` (matched on step text; plural
   levers move both engines; `down`/`up` never reverse a gauge; gang bar darkens all, NATOPS
-  §15.7); figures marked ESTIMATE there are the site's.
+  §15.7); figures marked ESTIMATE there are the site's. A tree is a slash path (`fork:
+  'drops/normal'`, two levels for the loadmeter's two tests); a decision with no step after it is
+  still asked. **Choose EP** (beside Random EP, always reading "Choose EP") opens a failure named,
+  at this stage if it has one. **Secondaries** (2026-12-04): prop fails to feather (the shutdown
+  checklist's third way, Alternate Prop Feathering printed under it), starter-assisted airstart,
+  loadmeter over 1.0 (relay, charge rate, ground fault), landing gear fails to extend (approach
+  stage), prop deice zero / over 23 A, and **pressurization** (restored, not restored): altitude
+  on the pilot's PFD, cabin altitude by the standard atmosphere (`cabinOf`), differential and
+  cabin climb live, ALT WARN at 9,750 ft cabin, PRESS CONTROL breaker. A card with `lead` waits
+  for that control before it fails (the store's `press`). A printed step no spot or button claims
+  is clicked on the card (`tap`, set by `cardOf`; check-posters skips them); add no poster button
+  for one. Hint rings a tap step, a tree's right way, or the lead. Painted lamps put out are
+  `screens` with `lamp: true` (the gear lights); what a check finds that the panel does not draw
+  is the scenario's `says`, shown under the stage. The generators share one load
+  (`GEN_SHARE`), and a generator that dropped off line stays off until reset. Recognition keeps
+  no fixed card height.
 - T-54A: two sets, EPs | Checklists (`T54A/t54aNormals.js`, NATOPS Ch. 7). NATOPS §7.2 keeps
   memorized flows apart from read checklists, so the page does: flows are typed and asterisked
   and drilled only with the EPs, under "Include Flows" (an `extra` with its own footnote);

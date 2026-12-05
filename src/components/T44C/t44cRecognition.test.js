@@ -1,9 +1,14 @@
-import { EFFECTS, EP_CHOICES, FAILURES, lightsFor, ONSET, PHASES, SCENARIOS, T44C_RECOGNITION } from './t44cRecognition';
+import {
+  ALT_WARN_AT, cabinOf, CHOOSE, EFFECTS, EP_CHOICES, FAILURES, GEAR_GREENS, GEAR_HANDLE, lightsFor, ONSET, PHASES, SCENARIOS, T44C_RECOGNITION,
+} from './t44cRecognition';
 import { createRecognitionStore } from './t44cRecognitionStore';
 import { T44C_LIMITS } from './t44cData';
 import { T44C_POSTER } from './t44cPoster';
 
 const spots = T44C_POSTER.regions.flatMap((r) => r.spots || []);
+// The screens a failure puts out, leaving the gear lights every stage with the gear up puts out.
+const GEAR = [GEAR_HANDLE, ...GEAR_GREENS];
+const failScreens = (snap) => snap.screens.filter((x) => !GEAR.includes(x));
 const hasSpot = (w) => spots.some((s) => s.box && (s.action === w || (s.actions || []).includes(w)));
 
 describe('EP recognition data', () => {
@@ -40,10 +45,12 @@ describe('EP recognition data', () => {
     expect(card('rec-chip-secondary-cruise').fork).toBe('secondary');
     expect(card('rec-chip-cruise').fork).toBe('none');
     expect(card('rec-chip-cruise').rows.filter((r) => r.opt).map((r) => r.opt)).toEqual(['secondary', 'none']);
-    expect(texts('rec-flameout-cruise')).toHaveLength(6);
+    // The Emergency Shutdown Checklist's six, and Alternate Prop Feathering's four under it.
+    expect(texts('rec-flameout-cruise')).toHaveLength(10);
+    expect(card('rec-no-feather-cruise').fork).toBe('nofeather');
     expect(card('rec-flameout-cruise').fork).toBe('nofire');
     expect(card('rec-fire-cruise').fork).toBe('fire');
-    expect(card('rec-fire-cruise').rows.find((r) => r.decision).ask.map((o) => o.id)).toEqual(['fire', 'nofire']);
+    expect(card('rec-fire-cruise').rows.find((r) => r.decision).ask.map((o) => o.id)).toEqual(['fire', 'nofeather', 'nofire']);
     expect(card('rec-limiter-same-se').rows.filter((r) => r.opt).map((r) => r.opt)).toEqual(['same', 'opposite']);
     // A card with no tree has no fork.
     expect(card('rec-boost-cruise').fork).toBeUndefined();
@@ -213,7 +220,7 @@ describe('EP recognition store', () => {
     expect(Number(snap(store).readouts.B.amps)).toBe(0);
     jest.advanceTimersByTime((ONSET + 15) * 1000);
     expect(Number(snap(store).readouts.B.amps)).toBeLessThan(-20);
-    expect(snap(store).screens).toEqual([]);
+    expect(failScreens(snap(store))).toEqual([]);
     store.dispose();
   });
 
@@ -223,7 +230,7 @@ describe('EP recognition store', () => {
     expect(snap(store).readouts.R.qty).toBe('1000');
     jest.advanceTimersByTime((ONSET + 5) * 1000);
     expect(snap(store).readouts.R.qty).toBe('0');
-    expect(snap(store).screens).toEqual(['RH PFD']);
+    expect(failScreens(snap(store))).toEqual(['RH PFD']);
     expect(snap(store).lights).toEqual(['RH GEN OUT', 'FAULT WARNING']);
     expect(store.press(['FAULT WARNING'])).toBe(true);
     expect(store.press(['FAULT WARNING'])).toBe(false); // not flashing: an ordinary click
@@ -234,7 +241,10 @@ describe('EP recognition store', () => {
   test('steps that are not memory items are shown; memory items are typed', () => {
     const rows = (id) => T44C_RECOGNITION.find((c) => c.id === id).rows.filter((r) => r.id);
     expect(rows('rec-boost-cruise').every((r) => r.shown)).toBe(true);
-    expect(rows('rec-flameout-cruise').every((r) => r.critical && !r.shown)).toBe(true);
+    expect(rows('rec-flameout-cruise').filter((r) => r.branch !== 'nofeather').every((r) => r.critical && !r.shown)).toBe(true);
+    // A step nothing on the poster does is clicked on the card; one the poster does is not.
+    expect(rows('rec-boost-cruise').find((r) => /^Land as soon/.test(r.text)).tap).toBe(true);
+    expect(rows('rec-boost-cruise').find((r) => /^Crossfeed/.test(r.text)).tap).toBeUndefined();
   });
 
   test('a flamed-out engine drops its generator below 40 percent N1, and FAULT WARNING flashes', () => {
@@ -260,6 +270,116 @@ describe('EP recognition store', () => {
     const { L, S } = snap(store).readouts;
     expect(L).toMatchObject({ trq: '108', np: '973', n1: '52.0', gen: '0.23' });
     expect(S).toMatchObject({ suction: '4.3', pneumatic: '6.2' });
+    store.dispose();
+  });
+});
+
+describe('EP recognition: the secondaries and pressurization', () => {
+  jest.useFakeTimers();
+  const snap = (store) => store.getSnapshot();
+  const card = (id) => T44C_RECOGNITION.find((c) => c.id === id);
+  const stepId = (id, text) => card(id).rows.find((r) => r.id && r.text.startsWith(text)).id;
+
+  test('Choose EP lists every failure once, by name', () => {
+    const ids = CHOOSE.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(CHOOSE.every((c) => c.label)).toBe(true);
+    expect(SCENARIOS.every((s) => ids.includes(s.failure))).toBe(true);
+  });
+
+  test('cabin altitude follows the standard atmosphere', () => {
+    expect(cabinOf(20000, 4.6)).toBeGreaterThan(6000);
+    expect(cabinOf(20000, 4.6)).toBeLessThan(ALT_WARN_AT);
+    expect(Math.abs(cabinOf(20000, 0) - 20000)).toBeLessThan(1);
+  });
+
+  test('a pressurization loss climbs the cabin to ALT WARN, and descending brings it down', () => {
+    const store = createRecognitionStore();
+    store.open('rec-press-lost-cruise');
+    expect(Number(snap(store).readouts.C.diff)).toBeCloseTo(4.6, 1);
+    expect(snap(store).lights).not.toContain('ALT WARN');
+    jest.advanceTimersByTime((ONSET + 60) * 1000);
+    expect(Number(snap(store).readouts.C.cabin)).toBeGreaterThan(ALT_WARN_AT);
+    expect(Number(snap(store).readouts.C.climb)).toBeGreaterThan(0);
+    expect(snap(store).lights).toContain('ALT WARN');
+    store.skip([stepId('rec-press-lost-cruise', 'Descend')]);
+    jest.advanceTimersByTime(200 * 1000);
+    // Down to 10,000 ft, the cabin with it: ALT WARN (9,500 to 10,000 ft) may stay lit there.
+    expect(Number(snap(store).readouts.A.alt)).toBe(10000);
+    expect(Number(snap(store).readouts.C.cabin)).toBeLessThanOrEqual(10000);
+    store.dispose();
+  });
+
+  test('holding TEST restores pressurization only where it is restored', () => {
+    ['rec-press-restored-cruise', 'rec-press-lost-cruise'].forEach((id, i) => {
+      const store = createRecognitionStore();
+      store.open(id);
+      jest.advanceTimersByTime((ONSET + 40) * 1000);
+      store.skip([stepId(id, 'Press dump test switch')]);
+      jest.advanceTimersByTime(60 * 1000);
+      const diff = Number(snap(store).readouts.C.diff);
+      if (i === 0) expect(diff).toBeCloseTo(4.6, 1); else expect(diff).toBeLessThan(3);
+      store.dispose();
+    });
+  });
+
+  test('a card with a lead fails only once its control is worked', () => {
+    const store = createRecognitionStore();
+    store.open('rec-deice-over-cruise');
+    jest.advanceTimersByTime((ONSET + 10) * 1000);
+    expect(Number(snap(store).readouts.B.prop)).toBeLessThan(23);
+    expect(store.press(['Propeller deicer'])).toBe(true);
+    jest.advanceTimersByTime(5 * 1000);
+    expect(Number(snap(store).readouts.B.prop)).toBeGreaterThan(23);
+    store.dispose();
+  });
+
+  test('the landing gear: handle light lit, greens out, until the gear is pumped down', () => {
+    const id = 'rec-gear-approach';
+    const store = createRecognitionStore();
+    store.open(id);
+    expect(snap(store).screens).toEqual(expect.arrayContaining(GEAR));
+    store.press(['Landing Gear']);
+    jest.advanceTimersByTime(1000);
+    expect(snap(store).screens).not.toContain(GEAR_HANDLE);
+    store.skip([stepId(id, 'Landing Gear Handle - Ensure selected UP')]);
+    expect(snap(store).screens).toContain(GEAR_HANDLE);
+    store.skip([stepId(id, 'Landing Gear handle - DN'), stepId(id, 'Manual extension handle')]);
+    jest.advanceTimersByTime(4000);
+    expect(snap(store).screens).toEqual([GEAR_HANDLE]);
+    store.skip([stepId(id, 'Landing Gear position (visual)')]);
+    expect(snap(store).said).toMatch(/down/);
+    store.dispose();
+  });
+
+  test('the loadmeter: the battery off clears the charge, and the excess only where it was the charge', () => {
+    const cases = { 'rec-loadmeter-relay-se': [true, true], 'rec-loadmeter-charge-se': [false, false], 'rec-loadmeter-ground-se': [false, true] };
+    Object.entries(cases).forEach(([id, [charging, over]]) => {
+      const store = createRecognitionStore(() => 0.9);
+      store.open(id);
+      jest.advanceTimersByTime((ONSET + 10) * 1000);
+      const on = snap(store).readouts.L.gen === '0.00' ? 'R' : 'L';
+      expect(Number(snap(store).readouts[on].gen)).toBeGreaterThan(1);
+      expect(Number(snap(store).readouts.B.amps)).toBeGreaterThan(30);
+      store.skip([stepId(id, 'Battery - OFF')]);
+      jest.advanceTimersByTime(10 * 1000);
+      expect(Number(snap(store).readouts.B.amps) > 30).toBe(charging);
+      expect(Number(snap(store).readouts[on].gen) > 1).toBe(over);
+      store.dispose();
+    });
+  });
+
+  test('a prop that fails to feather keeps turning until the autofeather test', () => {
+    const id = 'rec-no-feather-cruise';
+    const store = createRecognitionStore(() => 0.1);
+    store.open(id);
+    jest.advanceTimersByTime((ONSET + 20) * 1000);
+    store.skip([stepId(id, 'Prop Lever - FEATHER')]);
+    jest.advanceTimersByTime(10 * 1000);
+    expect(Number(snap(store).readouts.L.np)).toBeGreaterThan(400);
+    store.skip([stepId(id, 'Autofeather switch')]);
+    jest.advanceTimersByTime(40 * 1000);
+    expect(Number(snap(store).readouts.L.np)).toBe(0);
     store.dispose();
   });
 });
