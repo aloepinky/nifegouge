@@ -406,9 +406,12 @@ function DiscussBody({ mode }) {
   }, [routeSyllabusId, remote.status, school, builtInId]);
   const recalled = onItemPage ? recalledSyllabus(school) : null;
   const recalledRemote = useRemoteSyllabus(recalled && recalled !== builtInId ? recalled : undefined);
+  // Null while the remembered syllabus is still on its way, so an item page shows nothing
+  // from the built-in syllabus that the reader's own would replace a moment later.
   const selected = useMemo(() => {
     if (!onItemPage) return syllabus || delta;
-    return recalledRemote.status === 'ready' ? fromDoc(recalledRemote.record, { matcher, root }) : delta;
+    if (recalledRemote.status === 'ready') return fromDoc(recalledRemote.record, { matcher, root });
+    return recalledRemote.status === 'loading' ? null : delta;
   }, [onItemPage, syllabus, delta, recalledRemote.status, recalledRemote.record, matcher, root]);
 
   if (redirectTo) return <Navigate replace to={redirectTo} />;

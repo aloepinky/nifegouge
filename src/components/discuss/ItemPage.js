@@ -762,13 +762,14 @@ function ItemPage({ record, readOnly = false, banner = null }) {
   const navigate = useNavigate();
   const s = useSyllabus();
   const base = useDiscussBase();
-  // The generated lists are the one part of an item page that belongs to a syllabus rather
-  // than to the page: "any previously discussed maneuver" has a different answer in every
-  // syllabus that briefs it, and answering with Delta's events for a reader who came from
-  // another one is simply the wrong list. So they are built against the syllabus the reader
-  // last opened, which is the same choice Random page draws from. Everything else here
-  // (Briefed on) stays Delta; ?from= with &s= reads the chosen syllabus's event.
-  const gs = useContext(SelectedSyllabusContext) || s;
+  // The parts of an item page that belong to a syllabus rather than to the page, the
+  // generated lists and Briefed on, have a different answer in every syllabus: the E-2D
+  // briefs engine malfunctions on FAM2105 and the P-8 does not. So they are built against
+  // the syllabus the reader last opened in this school, the same choice Random page draws
+  // from; ?from= with &s= reads the chosen syllabus's event. `chosen` is null while that
+  // syllabus loads, and Briefed on waits for it.
+  const chosen = useContext(SelectedSyllabusContext);
+  const gs = chosen || s;
   const item = record.item;
   const rev = record.rev;
   const historyTo = `${base}/${item.slug}/history`;
@@ -1002,7 +1003,7 @@ function ItemPage({ record, readOnly = false, banner = null }) {
   const via = params.get('s') && gs.id === params.get('s') ? gs : s;
   const fromEvent = via.getEvent(params.get('from'));
   const position = via.positionIn(fromEvent, view.slug, params.get('at'));
-  const briefedIn = s.eventsListing(view.slug);
+  const briefedIn = chosen ? chosen.eventsListing(view.slug) : [];
   const hasNumbers = !view.stub && view.numbers && view.numbers.length > 0;
   const seeAlso = (view.seeAlso || []).map(resolveLink).filter(Boolean);
   const genGroups = view.stub ? null : generatedFor(view, params.get('from'), gs);
@@ -1106,7 +1107,7 @@ function ItemPage({ record, readOnly = false, banner = null }) {
             {briefedIn.map((e, i) => (
               <React.Fragment key={e.id}>
                 {i > 0 && ', '}
-                <Link to={s.eventPath(e.id)}>{e.id}</Link>
+                <Link to={chosen.eventPath(e.id)}>{e.id}</Link>
               </React.Fragment>
             ))}
           </p>

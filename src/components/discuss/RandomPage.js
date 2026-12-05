@@ -33,7 +33,8 @@ export function recalledSyllabus(school) {
 }
 
 // The syllabus the reader chose, which on an item page is not the one in SyllabusContext:
-// item pages keep reading Delta for ?from= and Briefed on.
+// item pages keep reading Delta for ?from= without &s=. Null on an item page while the
+// remembered syllabus loads.
 export const SelectedSyllabusContext = createContext(null);
 
 // Every written page the syllabus's events brief. Stubs have nothing to read, and the
