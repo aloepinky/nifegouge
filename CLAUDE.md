@@ -852,7 +852,7 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   them too (EPDrill `lookAhead`), and only once that click is taken: a click the gauges refuse
   passes nothing. The elapsed time clock is operated, not a gauge.
 - **The T-44C's sets are tabs** (since 2026-12-04, the user): EPs | Limits | Hollywood | SSE Cases |
-  Interactive EPs, one shared drill (`T44CEPs`, EPDrill `setId`/`onSet`, no Checklists dropdown);
+  Interactive EPs (hidden from the bar, reached by its address, until the user lists it), one shared drill (`T44CEPs`, EPDrill `setId`/`onSet`, no Checklists dropdown);
   a practice button switches tab. No tab or title says Cockpit.
 - **EP recognition** (`/t44c/eps-limits/interactive`, tab **Interactive EPs**, since 2026-12-04, the user): the
   poster shows a failure's gauges and lights, the student picks what failed, which side and which

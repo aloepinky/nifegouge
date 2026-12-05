@@ -17,7 +17,7 @@ const CONTENT = {
     blurb: 'An interactive T-44C cockpit for the EPs and normal procedures, and the operating limits sheet.',
     more: [
       'The EPs tab drills the EPs and NWCs, and the normal procedures done from memory, on a T-44C panel. Critical action memory items are marked, as are the steps requiring the concurrence of both pilots.',
-      'The Hollywood and SSE Cases tabs run the Hollywood checklists and the SSE cases on the same panel. Interactive EPs shows a failure on the gauges and lights: name it, then do its EP, or watch it played.',
+      'The Hollywood and SSE Cases tabs run the Hollywood checklists and the SSE cases on the same panel.',
       'The Limits tab is the T-44C operating limits sheet to fill in from memory, with the answers a click away when you are stuck.',
     ],
   },

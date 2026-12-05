@@ -47,7 +47,8 @@ const TABS = [
   { id: 'limits', label: 'Limits' },
   { id: 'hollywood', label: 'Hollywood' },
   { id: 'cases', label: 'SSE Cases' },
-  { id: 'interactive', label: 'Interactive EPs' },
+  // Reached only by its address, /t44c/eps-limits/interactive, for now (the user, 2026-12-04).
+  { id: 'interactive', label: 'Interactive EPs', hidden: true },
   // Reached only by its address, /t44c/eps-limits/voice (the user, 2026-11-12).
   { id: 'voice', label: 'Voice Checklists', hidden: true },
 ];
