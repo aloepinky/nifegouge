@@ -1033,8 +1033,12 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
 - Hints, folded behind a button: ruler on needles (eighths, quarters labelled), the pencil
   (aircraft to fix only; a line through the centre gives the answer away, the user), the 20°
   arc. Yellow, which NATOPS doesn't use. Sectional, spiderweb and track are map options, not hints.
-- The map is the VOR's magnetic north up. The FAA VFR sectional (FAA's ArcGIS tile service,
-  levels 9 to 12) is turned by CRP's 9° E declination (1965) so its printed compass rose agrees
+- The map is the VOR's magnetic north up. The sectional is the site's own seamless join of the
+  FAA's San Antonio and Brownsville GeoTIFFs at 28° N (`tools/inav-sectional.py`, numpy and
+  Pillow, no GDAL; writes `public/inav/crp-sectional.webp` and `inav/sectionalImage.js` with
+  the edition), true north up round CRP; it does not update itself, so rebuild it from a newer
+  edition when wanted. The FAA's ArcGIS tiles (levels 9 to 12, which show the two charts' white
+  seam) are fetched only where the map reaches past it. Both are turned by CRP's 9° E declination (1965) so its printed compass rose agrees
   with the radials; only the tiles under the map are fetched, at the least level giving about
   1.5 chart pixels a device pixel (`chartTiles`).
   The VORTAC is drawn as the chart prints it.

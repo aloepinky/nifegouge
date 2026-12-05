@@ -1,9 +1,13 @@
 import React, { useMemo, useRef } from 'react';
 import { VOR, dmeOf, holdPattern, pointOn } from './inavModel';
+import SECTIONAL_IMAGE from './sectionalImage';
 
 // The map above the HSI: the VOR's magnetic north up, NM units with y flipped, the station at
 // the centre. Under it, optionally, the FAA VFR sectional round CRP, turned by the VOR's
-// declination so its printed compass rose agrees with the radials drawn over it.
+// declination so its printed compass rose agrees with the radials drawn over it. The sectional
+// is our own seamless join of the San Antonio and Brownsville charts (tools/inav-sectional.py);
+// the FAA's live tiles, which show the two charts' white seam 6 NM north of CRP, are fetched
+// only when the map reaches past it (the image stops 44 NM east, where the charts do).
 
 const ASPECT = 1.8;
 const SECTIONAL = 'https://tiles.arcgis.com/tiles/ssFJjBXIUyZDrSYZ/arcgis/rest/services/VFR_Sectional/MapServer/tile';
@@ -16,6 +20,7 @@ const sv = (p) => `${p.x.toFixed(3)},${(-p.y).toFixed(3)}`;
 // screen pixel on a large, high-density display (about 1,100 device pixels across the map's
 // 3.6 E NM), up to the service's level 12.
 const PX_PER_NM = [6.87, 13.7, 27.5, 55]; // levels 9 to 12, at CRP's latitude
+const IMAGE_EAST = 44; // NM east of CRP where the charts, and so the image, end
 function chartTiles(E) {
   const need = 458 / E;
   let z = 12;
@@ -29,6 +34,7 @@ function chartTiles(E) {
   const s = Math.sin(VOR.declination * RAD);
   const halfW = E * ASPECT * c + E * s + 1;
   const halfH = E * ASPECT * s + E * c + 1;
+  if (halfW <= IMAGE_EAST && halfH <= SECTIONAL_IMAGE.halfN) return [];
   const tileX = (lon) => Math.floor(((lon + 180) / 360) * n);
   const tileY = (lat) => {
     const r = lat * RAD;
@@ -58,6 +64,14 @@ function Chart({ E }) {
       {tiles.map((t) => (
         <image key={t.key} href={`${SECTIONAL}/${t.key}`} x={t.x} y={t.y} width={t.w + 0.01} height={t.h + 0.01} preserveAspectRatio="none" />
       ))}
+      <image
+        href={SECTIONAL_IMAGE.src}
+        x={-SECTIONAL_IMAGE.halfE}
+        y={-SECTIONAL_IMAGE.halfN}
+        width={2 * SECTIONAL_IMAGE.halfE}
+        height={2 * SECTIONAL_IMAGE.halfN}
+        preserveAspectRatio="none"
+      />
     </g>
   );
 }
@@ -215,7 +229,7 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, chart, 
         <circle r={1.3} fill="transparent" />
         <T6B />
       </g>
-      {chart && <text x={-Wd + E * 0.03} y={E * 0.96} className="inav-map-credit" fontSize={E * 0.035} strokeWidth={E * 0.01}>Chart: FAA VFR sectional</text>}
+      {chart && <text x={-Wd + E * 0.03} y={E * 0.96} className="inav-map-credit" fontSize={E * 0.035} strokeWidth={E * 0.01}>{`Chart: FAA VFR sectional, ${SECTIONAL_IMAGE.edition}`}</text>}
     </svg>
   );
 }
