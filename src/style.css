@@ -12819,11 +12819,22 @@ button.epl-modal-close:hover {
   min-width: 0;
 }
 
-.inav-side > section {
+.inav-side section {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 10px 12px;
+}
+
+/* The options sit in the right column as they are; on a phone they fold behind a button. */
+.inav-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.inav-options-toggle {
+  display: none;
 }
 
 .inav-clock {
@@ -13479,12 +13490,100 @@ button.epl-modal-close:hover {
   }
 }
 
-@media (max-width: 560px) {
+/* A phone: one column. The task bar and clearance, the map and HSI, Play, the clock, the turn,
+   the three headings, then every other option folded. The side columns give up their boxes
+   (display: contents) so their sections can be put in that order. */
+@media (max-width: 700px) {
+  .inav-page {
+    padding: 8px 8px 12px;
+  }
+
   .inav-main {
-    grid-template-columns: 1fr;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .inav-side,
+  .inav-side--left,
+  .inav-side--right {
+    display: contents;
   }
 
   .inav-stage {
-    grid-row: auto;
+    order: 1;
+  }
+
+  .inav-transport {
+    order: 2;
+  }
+
+  .inav-transport .inav-side-row {
+    width: 100%;
+  }
+
+  .inav-transport .inav-btn {
+    flex: 1 1 0;
+    padding: 10px;
+    font-size: 16px;
+  }
+
+  .inav-clock {
+    order: 3;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .inav-clock-time {
+    font-size: 34px;
+  }
+
+  .inav-turn {
+    order: 4;
+  }
+
+  .inav-btn--turn {
+    padding: 12px 4px;
+    font-size: 16px;
+  }
+
+  .inav-headings {
+    order: 5;
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .inav-num--big {
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    font-size: 13px;
+  }
+
+  .inav-num--big .inav-num-input {
+    font-size: 20px;
+  }
+
+  .inav-options {
+    order: 6;
+  }
+
+  .inav-options-toggle {
+    display: block;
+    width: 100%;
+    padding: 10px;
+  }
+
+  .inav-options > section {
+    display: none;
+  }
+
+  .inav-options--open > section {
+    display: flex;
+  }
+
+  .inav-clearance {
+    flex-wrap: wrap;
   }
 }

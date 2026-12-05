@@ -336,6 +336,7 @@ export default function InstrumentNav() {
   const [hintOn, setHintOn] = useState(NO_HINTS);
   const [doneCount, setDoneCount] = useState(0);
   const [custom, setCustom] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const headingBox = useRef(null);
   const courseBox = useRef(null);
   const bugBox = useRef(null);
@@ -625,13 +626,19 @@ export default function InstrumentNav() {
             </div>
           </div>
 
-          {/* Right: speed, wind, map options, hints. */}
+          {/* Right: play, then the options (speed, wind, map, hints), folded on a phone. */}
           <aside className="inav-side inav-side--right">
-            <section className="inav-side-group">
+            <section className="inav-side-group inav-transport">
               <div className="inav-side-row">
                 <button type="button" className="inav-btn inav-btn--go" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
                 <button type="button" className="inav-btn" onClick={() => begin(task, settings.tas)}>Restart</button>
               </div>
+            </section>
+            <div className={optionsOpen ? 'inav-options inav-options--open' : 'inav-options'}>
+            <button type="button" className="inav-btn inav-options-toggle" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
+              {optionsOpen ? 'Hide options' : 'Speed, wind, map and hints'}
+            </button>
+            <section className="inav-side-group">
               <label className="inav-field">
                 <span>Speed</span>
                 <select className="inav-select" value={settings.speed} onChange={(e) => set({ speed: Number(e.target.value) })}>
@@ -689,6 +696,7 @@ export default function InstrumentNav() {
               </div>
             </section>
             <Hints task={task} hints={hintOn} setHints={setHintOn} />
+            </div>
           </aside>
         </div>
       </div>
