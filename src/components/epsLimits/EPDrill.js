@@ -555,7 +555,12 @@ function Drill({
   // a click would tell it. `playing` is { phase: 'lead' | 'ring' | 'fill', paused }; see the
   // effect after `skip`.
   const [playing, setPlaying] = useState(null);
-  const steps = useMemo(() => ep.rows.filter((r) => r.id), [ep]);
+  // A decision tree (`ep.fork`, EP recognition's cards): the whole EP is shown, every branch,
+  // and once the steps before the tree are in the student picks the way it goes (`forkPick`).
+  // Only the fork's own branch has steps to do; the other is shown faded once picked.
+  const [forkPick, setForkPick] = useState(null);
+  const forkDone = !!ep.fork && forkPick === ep.fork;
+  const steps = useMemo(() => ep.rows.filter((r) => r.id && (!ep.fork || !r.branch || r.branch === ep.fork)), [ep]);
 
   // `engine`: a model of the engines the poster draws live (the T-44C's starts,
   // T44C/t44cEngineStore.js). It hears which procedure is open, refuses a step's control while
@@ -710,6 +715,7 @@ function Drill({
     leftOpen.current = new Set();
     missedRef.current = new Set();
     setUnlocked(false);
+    setForkPick(null);
     setPlaying(null);
     setResetKey((k) => k + 1);
   };
@@ -1016,8 +1022,20 @@ function Drill({
       result: (f) => (watched.current[f] || (parts.current[f] && data[f] !== answers[f]) ? 'partial' : results[f]),
       answer: (f) => answers[f],
     });
-    return steps.find((s) => s.id === id);
+    const open = steps.find((s) => s.id === id);
+    // The tree is reached: nothing past it until the way is picked.
+    if (open && open.branch && ep.fork && !forkDone) return undefined;
+    return open;
   };
+  const forkWaiting = () => {
+    if (!ep.fork || forkDone) return false;
+    const id = openStep(fields.filter((f) => !leftOpen.current.has(f)), {
+      value: (f) => data[f], result: (f) => results[f], answer: (f) => answers[f],
+    });
+    const open = steps.find((st) => st.id === id);
+    return !!open && !!open.branch;
+  };
+  const pickFork = (id) => setForkPick(id);
 
   // Holds only part of its answer: pieces of a watch step, or fragments of a multi-control one.
   const isPartial = (s) => results[s.id] === 'partial' || !!watched.current[s.id]
@@ -1102,6 +1120,7 @@ function Drill({
 
   const allAnswers = () => {
     setUnlocked(true);
+    if (ep.fork) setForkPick(ep.fork);
     watched.current = {};
     misses.current = 0;
     const next = { ...data, ...answers };
@@ -1114,6 +1133,7 @@ function Drill({
   // `nextOpen` and `skip`, never a stale one.
   const timing = (engine && engine.timing) || { lead: 3000, ring: 1200, gap: 2600 };
   const playEp = () => {
+    setForkPick(null);
     const next = { ...data };
     for (const f of fields) delete next[f];
     setData(next);
@@ -1145,6 +1165,12 @@ function Drill({
       return () => clearTimeout(id);
     }
     if (playing.phase === 'ring') {
+      // Play takes the tree's right way itself, then rings on.
+      if (forkWaiting()) {
+        setForkPick(ep.fork);
+        const id = after(timing.ring, 'ring');
+        return () => clearTimeout(id);
+      }
       const open = nextOpen();
       if (!open) {
         setHint(null);
@@ -1194,6 +1220,7 @@ function Drill({
     leftOpen.current = new Set();
     missedRef.current = new Set();
     setUnlocked(false);
+    setForkPick(null);
     setPlaying(null);
     setResetKey((k) => k + 1);
     // Abnormal Start from the EP list stays an EP (see `viaAbort`).
@@ -1308,6 +1335,22 @@ function Drill({
   // EVERY ELEMENT HERE HAS TO BE THE ELEMENT THE REAL CARD USES. The NWC chip was a `span` here
   // against a `button` there, which is 0.29px shorter per row — two rows of Aborting Takeoff, one
   // rounded pixel of card, and the navigation row it is supposed to hold still moved.
+  // A decision line that carries both ways of its tree (`ask`): a button for each, live only while
+  // the tree is waiting to be picked.
+  function forkAsk(row, live, picked) {
+    if (!row.ask) return null;
+    return (
+      <span className="epl-fork-ask">
+        {row.ask.map((o) => (
+          <button key={o.id} type="button" disabled={!live} onClick={live ? () => pickFork(o.id) : undefined}
+            className={picked === o.id ? (o.id === ep.fork ? 'correct-answer' : 'incorrect-answer') : ''}>
+            {o.label}
+          </button>
+        ))}
+      </span>
+    );
+  }
+
   const sizerCards = useMemo(() => eps.map((e) => {
     let k = (e.start || 1) - 1;
     const has = (key) => !!nwcFor(nwc, key);
@@ -1318,7 +1361,7 @@ function Drill({
           {has(e.id) && <button type="button" className="epl-nwc-btn epl-nwc-btn--title" tabIndex={-1}>NWC</button>}
         </div>
         {e.rows.map((row, i) => {
-          if (row.decision) return <div key={i} className="epl-decision">{row.decision}</div>;
+          if (row.decision) return <div key={i} className="epl-decision">{row.decision}{forkAsk(row, false)}</div>;
           if (row.note) return <div key={i} className="epl-note">{row.note}</div>;
           if (counts(row)) k += 1;
           if (read || row.shown) {
@@ -1413,6 +1456,7 @@ function Drill({
   const crewRight = crewWho.filter((w) => w === 'RS' || w === 'PM');
   const crewObs = crewWho.includes('OBS');
 
+  const asking = !locked && !playing && forkWaiting();
   let n = (ep.start || 1) - 1;
   const card = (
     <div className={`${cardClassFor(ep)}${locked ? ' epl-card--locked' : ''}`}>
@@ -1421,8 +1465,31 @@ function Drill({
         {nwcButton(ep.id, 'epl-nwc-btn epl-nwc-btn--title')}
       </div>
       {ep.rows.map((row, i) => {
-        if (row.decision) return <div key={i} className="epl-decision">{row.decision}</div>;
-        if (row.note) return <div key={i} className="epl-note">{row.note}</div>;
+        // The tree (`ep.fork`): a branch the student has ruled out, or the other way once the
+        // right one is picked, is faded; a way's own line is picked by clicking it.
+        const off = !!ep.fork && !!row.branch && forkDone && row.branch !== ep.fork;
+        const waitsFork = !!ep.fork && !!row.branch && !forkDone;
+        if (row.decision || row.note) {
+          const kind = row.decision ? 'epl-decision' : 'epl-note';
+          const text = row.decision || row.note;
+          if (row.opt) {
+            const pickedCls = forkPick === row.opt ? (row.opt === ep.fork ? ' correct-answer' : ' incorrect-answer') : '';
+            return (
+              <div key={i} className={`${kind} epl-fork-opt${asking ? ' epl-fork-opt--ask' : ''}${pickedCls}${off ? ' epl-fork--off' : ''}`}
+                role={asking ? 'button' : undefined} tabIndex={asking ? 0 : undefined}
+                title={asking ? 'Pick the way that applies' : undefined}
+                onClick={asking ? () => pickFork(row.opt) : undefined}
+                onKeyDown={asking ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickFork(row.opt); } } : undefined}>
+                {text}
+              </div>
+            );
+          }
+          return (
+            <div key={i} className={`${kind}${off ? ' epl-fork--off' : ''}${row.ask && asking ? ' epl-fork-opt--ask' : ''}`}>
+              {text}{forkAsk(row, asking, forkPick)}
+            </div>
+          );
+        }
         // A lettered sub-step ({ sub: 'a' }) is numbered with its letter and does not advance
         // the count, as the T-54A sheet prints "† a." under step 4.
         if (counts(row)) n += 1;
@@ -1445,7 +1512,7 @@ function Drill({
         // are not memory items, the user, 2026-12-04); a click or Skip still marks it done.
         if (row.shown) {
           return (
-            <div key={row.id} className="epl-step epl-step--read">
+            <div key={row.id} className={`epl-step epl-step--read${off ? ' epl-fork--off' : ''}`}>
               <span className="epl-num">{stepLabel(row, n)}</span>
               <span className={`epl-read ${readMark(row.id)}`}>{row.text}</span>
               {nwcButton(row.id)}
@@ -1453,9 +1520,10 @@ function Drill({
           );
         }
         return (
-          <div key={row.id} className="epl-step">
+          <div key={row.id} className={`epl-step${off ? ' epl-fork--off' : ''}`}>
             <span className="epl-num">{stepLabel(row, n)}</span>
             <input type="text" aria-label={`Step ${row.num || n}${row.sub || ''}`} className={cls(row.id)}
+              disabled={off || waitsFork}
               style={fit[row.id] ? { fontSize: `${fit[row.id]}px` } : undefined}
               value={data[row.id] || ''} onChange={(e) => change(row.id, e.target.value)} onKeyDown={onKeyDown} />
             {row.who && <span className="epl-who" title="Who replies">{row.who}</span>}

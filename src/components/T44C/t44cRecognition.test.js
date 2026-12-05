@@ -32,14 +32,21 @@ describe('EP recognition data', () => {
     expect(e.oilP).toBeLessThanOrEqual(100);
   });
 
-  test('a card keeps only its own branch, numbered as printed', () => {
+  test('a card shows the whole EP and names the way its tree goes', () => {
     const card = (id) => T44C_RECOGNITION.find((c) => c.id === id);
     const texts = (id) => card(id).rows.filter((r) => r.id).map((r) => `${r.num} ${r.text}`);
-    expect(texts('rec-chip-secondary-cruise')).toEqual(['1 Check for secondary indications.',
-      '2 Emergency Shutdown Checklist - Execute', '3 Land as soon as possible.']);
-    expect(texts('rec-chip-cruise')[1]).toMatch(/^4 Engine may be used/);
-    expect(texts('rec-flameout-cruise')).toHaveLength(3);
-    expect(texts('rec-fire-cruise')).toHaveLength(6);
+    // Every branch is on the card; `fork` is this failure's.
+    expect(texts('rec-chip-secondary-cruise')).toHaveLength(5);
+    expect(card('rec-chip-secondary-cruise').fork).toBe('secondary');
+    expect(card('rec-chip-cruise').fork).toBe('none');
+    expect(card('rec-chip-cruise').rows.filter((r) => r.opt).map((r) => r.opt)).toEqual(['secondary', 'none']);
+    expect(texts('rec-flameout-cruise')).toHaveLength(6);
+    expect(card('rec-flameout-cruise').fork).toBe('nofire');
+    expect(card('rec-fire-cruise').fork).toBe('fire');
+    expect(card('rec-fire-cruise').rows.find((r) => r.decision).ask.map((o) => o.id)).toEqual(['fire', 'nofire']);
+    expect(card('rec-limiter-same-se').rows.filter((r) => r.opt).map((r) => r.opt)).toEqual(['same', 'opposite']);
+    // A card with no tree has no fork.
+    expect(card('rec-boost-cruise').fork).toBeUndefined();
     // Step ids are the card's own, so two cards on one EP keep their answers apart.
     expect(card('rec-gov-overspeed-cruise').rows[0].id).not.toEqual(card('rec-gov-feather-climb').rows[0].id);
   });

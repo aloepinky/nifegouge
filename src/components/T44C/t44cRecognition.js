@@ -298,9 +298,19 @@ const PROCEDURES = Object.fromEntries([
   ...FOLLOW_ON,
 ].map((p) => [p.id, p]));
 
-// A branch the Emergency Shutdown Checklist's decision line splits: steps 4 to 6 only with a
-// fire or fuel leak (NATOPS §15.2).
-const ESC_FIRE = new Set(['esc4', 'esc5', 'esc6']);
+// The decision line of the two shutdown checklists splits them: the steps after it only with a
+// fire or fuel leak (NATOPS §15.2, §13.2). Its two ways are asked as buttons on the line; the
+// labels are the line's own words.
+const FIRE_FORKS = {
+  'emer-shutdown-checklist': {
+    steps: new Set(['esc4', 'esc5', 'esc6']),
+    ask: [{ id: 'fire', label: 'Continue checklist' }, { id: 'nofire', label: 'Alternate feathering checklist / stop' }],
+  },
+  'emer-shutdown-deck': {
+    steps: new Set(['esod3', 'esod4', 'esod5', 'esod6', 'esod7', 'esod8']),
+    ask: [{ id: 'fire', label: 'Continue checklist' }, { id: 'nofire', label: 'Secure checklist' }],
+  },
+};
 
 // Every EP the student may name: the EPs sheet's titles, then the added procedures.
 export const EP_CHOICES = [...T44C_EPS, ...FOLLOW_ON].map((p) => ({ id: p.id, label: p.title }));
@@ -399,22 +409,35 @@ export const SCENARIOS = Object.keys(PHASES).flatMap((phase) => FAILURE_SCENARIO
   .filter((f) => f.stages[phase])
   .map(({ stages, ...f }) => ({ ...f, failure: f.id, id: `rec-${f.id}-${phase}`, phase, ...stages[phase] })));
 
-// A scenario's card: its EP's rows with only its own branch, the steps' ids made the scenario's
-// own (the drill keeps typed answers by id across cards).
-const keep = (scn, row) => {
-  if (scn.ep === 'emer-shutdown-checklist' && scn.branch === 'nofire' && ESC_FIRE.has(row.id)) return false;
-  return !row.branch || row.branch === scn.branch;
-};
-
+// A scenario's card: the whole EP, every branch (the user, 2026-12-04: show the whole EP, then
+// ask which way the tree goes). `fork` is the branch this failure takes; a branch's steps keep
+// `branch`, and the first decision or note of each branch is that way's answer (`opt`), or the
+// shutdown checklists' decision line carries both (`ask`). EPDrill asks once the steps before
+// the tree are in. The steps' ids are made the scenario's own (the drill keeps typed answers by
+// id across cards).
 export const cardOf = (scn) => {
   const ep = PROCEDURES[scn.ep];
+  const fire = FIRE_FORKS[scn.ep];
+  const seen = new Set();
+  const rows = ep.rows.map((r) => {
+    let row = { ...r };
+    if (fire && r.id && fire.steps.has(r.id)) row.branch = 'fire';
+    if (fire && r.decision) row.ask = fire.ask;
+    if (row.branch && !row.id && !seen.has(row.branch)) {
+      seen.add(row.branch);
+      row.opt = row.branch;
+    }
+    // A step that is not a memory item is shown, not typed (the user, 2026-12-04).
+    if (row.id) row = { ...row, id: `${scn.id}-${row.id}`, ...(row.critical ? {} : { shown: true }) };
+    return row;
+  });
+  const forked = rows.some((r) => r.branch);
   return {
     id: scn.id,
     title: ep.title,
     list: PHASES[scn.phase].label,
-    // A step that is not a memory item is shown, not typed (the user, 2026-12-04).
-    rows: ep.rows.filter((r) => keep(scn, r))
-      .map(({ branch, ...r }) => (r.id ? { ...r, id: `${scn.id}-${r.id}`, ...(r.critical ? {} : { shown: true }) } : r)),
+    ...(forked ? { fork: scn.branch || 'fire' } : {}),
+    rows,
   };
 };
 

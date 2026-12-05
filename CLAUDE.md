@@ -873,7 +873,11 @@ run after any poster/EP edit; fails on NO CONTROL, NO SETTING, CANNOT FINISH).
   `press`, which CockpitPoster asks before a click goes to a step), and a red light coming on
   again flashes it again, one lit as a card opens included. A generator is off line (GEN OUT,
   load 0) with its N1 below `GEN_OFF_N1` (40, the user's). No Previous/Next or order button on
-  Recognition (EPDrill `recognize`). On deck reads the Engine Runup's opening low idle, steady. Every failure starts normal and eases in after
+  Recognition (EPDrill `recognize`). A card shows the whole EP, every branch (the user): `fork` is the way
+  this failure goes, a branch's steps carry `branch`, the first decision or note of each branch is
+  its answer (`opt`), the shutdown checklists' decision line carries both as buttons (`ask`).
+  EPDrill asks once the steps before the tree are in and takes no step past it until it is right;
+  the other way fades. Play picks it itself. On deck reads the Engine Runup's opening low idle, steady. Every failure starts normal and eases in after
   `ONSET`, on opening as on Play (the user). **Reveal** fills the answer;
   **Play** (the user: seeing an EP matters more than clicking it) runs normal flight for `ONSET`,
   the failure, then each step (EPDrill `playEp`: Hint's ring, then Skip's fill, `PLAY` timings),

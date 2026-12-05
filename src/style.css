@@ -9208,6 +9208,51 @@ textarea.incorrect-answer {
   font-size: 11px;
 }
 
+/* A decision tree on an EP recognition card (EPDrill `ep.fork`): the way's own line is picked
+   by clicking it, or by its button where one line carries both. */
+.epl-fork-opt--ask {
+  cursor: pointer;
+  outline: 2px solid var(--ink-accent);
+  outline-offset: -2px;
+  animation: epl-fork-ask 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes epl-fork-ask {
+  from { outline-color: var(--ink-accent); }
+  to { outline-color: transparent; }
+}
+
+.epl-fork-opt.correct-answer,
+.epl-fork-ask button.correct-answer {
+  background-color: var(--ok-bg);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px #4caf50;
+}
+
+.epl-fork-opt.incorrect-answer,
+.epl-fork-ask button.incorrect-answer {
+  background-color: var(--bad-bg);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px #d32f2f;
+}
+
+.epl-fork--off {
+  opacity: 0.35;
+}
+
+.epl-fork-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  font-style: normal;
+}
+
+.epl-fork-ask button {
+  font-size: 10px;
+  padding: 2px 6px;
+}
+
 .epl-note {
   padding: 4px 12px 4px 32px;
   font-size: 10px;
