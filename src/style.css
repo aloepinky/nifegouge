@@ -12780,3 +12780,377 @@ button.epl-modal-close:hover {
     width: 860px;
   }
 }
+
+/* ===================================================================
+   Instrument Navigation (/primary/inav, inav/)
+   =================================================================== */
+.inav-subnav {
+  margin-bottom: 0;
+}
+
+.inav-page {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 16px 40px;
+  color: var(--ink);
+}
+
+.inav-clearance {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+
+.inav-clearance-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.inav-clearance-text {
+  margin: 2px 0 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.inav-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 14px;
+  align-items: start;
+}
+
+.inav-scope {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 640px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.inav-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  touch-action: none;
+}
+
+.inav-map-bg {
+  fill: var(--surface);
+}
+
+.inav-web {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.inav-web--major {
+  stroke: var(--line-strong);
+}
+
+.inav-web-label {
+  fill: var(--ink-faint);
+  font-family: inherit;
+}
+
+.inav-map-task {
+  stroke: var(--ink-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 5;
+}
+
+.inav-map-fix {
+  fill: var(--ink);
+}
+
+.inav-map-track {
+  stroke: var(--ink-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.inav-map-vor {
+  stroke: var(--ink);
+  stroke-width: 1.6;
+  fill: var(--ink);
+}
+
+.inav-map-plane {
+  fill: var(--ink);
+}
+
+.inav-map-plane--drag {
+  cursor: grab;
+}
+
+.inav-hsi {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  touch-action: none;
+  user-select: none;
+}
+
+.inav-hsi text {
+  font-family: Arial, Helvetica, sans-serif;
+  font-weight: 700;
+}
+
+/* White unless the drawing gives the text its own colour (green, cyan, magenta). */
+.inav-hsi text:not([fill]) {
+  fill: #ffffff;
+}
+
+.inav-hsi-t {
+  font-size: 20px;
+}
+
+.inav-hsi-s {
+  font-size: 16px;
+}
+
+.inav-hsi-hdg {
+  font-size: 30px;
+}
+
+.inav-hsi-hdg-last {
+  font-size: 38px;
+}
+
+.inav-hsi-card-label {
+  font-size: 22px;
+}
+
+.inav-hsi-card--slew {
+  cursor: grab;
+}
+
+.inav-hsi-hint {
+  pointer-events: none;
+}
+
+.inav-panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 4px 12px;
+}
+
+.inav-group {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.inav-group:last-child {
+  border-bottom: 0;
+}
+
+.inav-group-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+
+.inav-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.inav-btn {
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: normal;
+  cursor: pointer;
+}
+
+.inav-btn:hover:not(:disabled) {
+  background: var(--wash);
+}
+
+.inav-btn:disabled {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.inav-btn--go {
+  min-width: 6em;
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--on-brand);
+}
+
+.inav-btn--go:hover:not(:disabled) {
+  background: var(--btn-2);
+}
+
+.inav-btn--small {
+  font-size: 13px;
+  padding: 3px 10px;
+}
+
+.inav-btn--step {
+  font-size: 13px;
+  padding: 3px 0;
+  min-width: 2.6em;
+}
+
+.inav-turns {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.inav-btn--turn {
+  padding: 6px 2px;
+  font-size: 13px;
+}
+
+.inav-btn--turn[aria-pressed="true"],
+.inav-btn--turn[aria-pressed="true"]:hover {
+  background: var(--btn);
+  border-color: var(--btn);
+  color: var(--on-brand);
+}
+
+.inav-set {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.inav-set-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.inav-set-label span {
+  min-width: 5.6em;
+}
+
+.inav-set-input {
+  font: inherit;
+  font-size: 14px;
+  width: 3.4em;
+  padding: 3px 4px;
+  text-align: center;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.inav-set-input:disabled {
+  color: var(--ink-muted);
+  background: var(--wash);
+}
+
+.inav-set-steps {
+  display: flex;
+  gap: 3px;
+}
+
+.inav-check {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.inav-check input {
+  width: auto;
+  margin: 0;
+  flex: none;
+}
+
+.inav-check--off {
+  color: var(--ink-faint);
+  cursor: default;
+}
+
+.inav-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+
+.inav-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.inav-select {
+  font: inherit;
+  font-size: 14px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  max-width: 100%;
+}
+
+.inav-watch {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+  min-width: 3.2em;
+}
+
+.inav-foot {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--ink-faint);
+}
+
+/* On a wide screen, map and HSI together fit the window's height. */
+@media (min-width: 901px) {
+  .inav-scope {
+    max-width: min(640px, calc((100vh - 190px) / 1.35));
+  }
+}
+
+@media (max-width: 900px) {
+  .inav-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .inav-panel {
+    max-width: 640px;
+    width: 100%;
+    margin: 0 auto;
+    box-sizing: border-box;
+  }
+}

@@ -1010,6 +1010,22 @@ with the same engine; after one on both engines any pattern, a two-engine one fl
 and no Full stop. Full stop (Navy Corpus) ends the flight, Depart Cabaniss leaves. Any other lap
 starts from its own start point: the aircraft jumps there.
 
+## Instrument Navigation
+
+`/primary/inav/:tab` (`components/inav/`, since 2026-12-04, the user): radial intercepts,
+point-to-point, arcing and holding round one generic VOR/DME, a map above a heading-up HSI. The
+site sets the task (a clearance, a random start) and grades nothing. `inavModel.js` is pure and
+tested (radials, DME, the CDI, the pencil, the 20° hint arc, scenarios, the hold outline); turns
+are integrated exactly, so any sim speed flies the same path. `Hsi.js` follows NATOPS Fig. 1-59
+(Dial) Sheet 2 and pp. 1-116 to 1-118, not the phone app the user brought as reference (in
+`_reference-docs/T6b Primary/inav/`): VOR source, white CDI, bearing pointer #1 green on the
+VOR, #2 OFF, magenta heading bug, the orange ground track diamond only with wind. VOR deviation
+is 5° a dot (inferred from the FTI's localizer "1.25° per dot, 4 times more sensitive"). The
+hints (eighths ruler on the CDI head and the bearing pointer tail, the pencil, the arc) are a
+yellow that NATOPS doesn't use. The HSI is an instrument face, dark in both themes; the menu is
+PSM's (`.inav-*`), never PFD-styled. Each tab mounts its own trainer (keyed), so a tab is a new
+task. Settings are in localStorage `inavSettings`.
+
 ## Page views
 
 The site counts its own views; Netlify sees only a visit's first page. `src/components/pageviews.js`

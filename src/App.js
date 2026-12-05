@@ -92,6 +92,7 @@ const Systems = page(() => import('./components/systems/Systems.js'));
 const Discuss = page(() => import('./components/discuss/Discuss.js'));
 const TW4JetLog = page(() => import('./components/TW4JetLog.js'));
 const TW4Docs = page(() => import('./components/TW4Docs.js'));
+const InstrumentNav = page(() => import('./components/inav/InstrumentNav.js'));
 
 // Every page but the landing page is its own chunk, so opening one downloads that page and not
 // the other sixteen: the entry bundle used to carry Leaflet, the course-rules map, the jet log
@@ -184,6 +185,8 @@ function App() {
         <Route path="/primary/courserules" element={<CourseRules />} />
         <Route path="/primary/practice/forms" element={<FormsPreview />} />
         <Route path="/primary/practice/*" element={<PracticeFlight />} />
+        <Route path="/primary/inav" element={<InstrumentNav />} />
+        <Route path="/primary/inav/:tab" element={<InstrumentNav />} />
         <Route path="/primary/systems" element={<Systems />} />
         <Route path="/primary/systems/:tab" element={<Systems />} />
         <Route path="/primary/discuss/*" element={<Discuss />} />

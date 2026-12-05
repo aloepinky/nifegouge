@@ -59,6 +59,13 @@ const CONTENT = {
       'It is new and needs testing by the community. If something is wrong, use Copy flight path and paste it into the feedback form at the bottom of the page',
     ],
   },
+  '/primary/inav': {
+    icon: 'hsi',
+    blurb: 'Fly radial intercepts, point-to-point, arcs and holding on a T-6B HSI.',
+    more: [
+      'The Instrument Navigation page puts you near a VOR/DME with a clearance to fly: intercept a radial, proceed direct to a radial/DME fix, arc to a radial or enter a hold. Slew your heading, press play and turn at half or full standard rate on an HSI drawn from NATOPS, with a map above it to show where you really went. Hints add an eighths ruler for the pencil method, the pencil itself, and a 20° arc that holds the heading to the fix.',
+    ],
+  },
   '/primary/systems': {
     icon: 'systems',
     blurb: 'Six live T-6B schematics: hydraulics, prop, oil, electrical, OBOGS, fuel.',

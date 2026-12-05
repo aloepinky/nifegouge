@@ -87,6 +87,7 @@ export const PROGRAM_TABS = {
     // Listed since 2026-11-04. Its Formation preview (/primary/practice/forms) has no tab and
     // no link from the page: it stays reachable by address only.
     { to: '/primary/practice', label: 'TW4 Practice Flight' },
+    { to: '/primary/inav', label: 'Instrument Navigation' },
     { to: '/primary/systems', label: 'Systems' },
     { to: '/primary/jetlog', label: 'Jet Log' },
   ],

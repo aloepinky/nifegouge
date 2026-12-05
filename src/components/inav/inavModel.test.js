@@ -1,0 +1,188 @@
+import {
+  SRT, angleDiff, bearing, cdi, distance, dmeOf, extentOf, fmt3, groundTrack, heading360, hintArc,
+  holdPattern, norm360, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
+} from './inavModel';
+
+const close = (a, b, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
+
+// A repeatable random sequence.
+const seeded = (seed) => () => {
+  seed = (seed * 16807) % 2147483647;
+  return (seed - 1) / 2147483646;
+};
+
+describe('angles', () => {
+  test('heading360 reads 001 to 360', () => {
+    expect(heading360(0)).toBe(360);
+    expect(heading360(360)).toBe(360);
+    expect(heading360(-10)).toBe(350);
+    expect(heading360(0.4)).toBe(360);
+    expect(fmt3(45)).toBe('045');
+  });
+  test('angleDiff is signed and wraps', () => {
+    expect(angleDiff(10, 350)).toBe(20);
+    expect(angleDiff(350, 10)).toBe(-20);
+    expect(norm360(-90)).toBe(270);
+  });
+  test('radials and DME', () => {
+    const p = pointOn(90, 10);
+    close(p.x, 10);
+    close(p.y, 0);
+    close(radialOf(p), 90);
+    close(dmeOf(p), 10);
+    close(bearing(p, { x: 0, y: 0 }), 270);
+  });
+});
+
+describe('flight', () => {
+  test('a standard rate turn through 180° takes one minute', () => {
+    let s = { x: 0, y: 0, hdg: 360, rate: SRT, tas: 180, t: 0 };
+    for (let i = 0; i < 600; i += 1) s = step(s, 0.1);
+    close(s.hdg, 180, 1e-6);
+    close(s.t, 60, 1e-6);
+    // Ends two turn radii to the right of where it began.
+    close(s.x, 2 * turnRadius(180), 1e-6);
+    close(s.y, 0, 1e-6);
+  });
+  test('one long step flies the same arc as many short ones', () => {
+    const s0 = { x: 3, y: -2, hdg: 45, rate: -SRT / 2, tas: 200, t: 0 };
+    let a = s0;
+    for (let i = 0; i < 100; i += 1) a = step(a, 0.4);
+    const b = step(s0, 40);
+    close(a.x, b.x, 1e-9);
+    close(a.y, b.y, 1e-9);
+  });
+  test('straight and level at 180 knots covers 3 NM a minute', () => {
+    const s = step({ x: 0, y: 0, hdg: 90, rate: 0, tas: 180, t: 0 }, 60);
+    close(s.x, 3);
+    close(s.y, 0);
+  });
+  test('wind drifts the track', () => {
+    const g = groundTrack(360, 180, { from: 270, kt: 20 });
+    expect(g.track).toBeGreaterThan(0);
+    expect(g.track).toBeLessThan(10);
+    close(g.gs, Math.hypot(180, 20));
+  });
+  test('turn radius is about 0.5% of groundspeed', () => {
+    close(turnRadius(180), 0.955, 0.001);
+  });
+});
+
+describe('CDI', () => {
+  test('5° off is one dot, pegged at two', () => {
+    expect(cdi(360, 5).dots).toBeCloseTo(-1);
+    expect(cdi(360, 30).dots).toBe(-2);
+  });
+  test('FROM, aircraft right of course: bar left', () => {
+    // Course 360 outbound, on the 010 radial: east of the course line flying north.
+    const c = cdi(360, 10);
+    expect(c.to).toBe(false);
+    expect(c.dots).toBeLessThan(0);
+  });
+  test('FROM, aircraft left of course: bar right', () => {
+    const c = cdi(90, 80);
+    expect(c.to).toBe(false);
+    expect(c.dots).toBeGreaterThan(0);
+  });
+  test('TO, aircraft left of course: bar right', () => {
+    // Course 360 inbound, on the 190 radial: south-west of the station, west of the line.
+    const c = cdi(360, 190);
+    expect(c.to).toBe(true);
+    expect(c.dots).toBeGreaterThan(0);
+  });
+  test('TO, aircraft right of course: bar left', () => {
+    const c = cdi(270, 80);
+    expect(c.to).toBe(true);
+    expect(c.dots).toBeLessThan(0);
+  });
+  test('on course is centred', () => {
+    expect(cdi(45, 45).dots).toBeCloseTo(0);
+    expect(cdi(45, 225).dots).toBeCloseTo(0);
+    expect(cdi(45, 225).to).toBe(true);
+  });
+});
+
+describe('pencil', () => {
+  test('the farther fix sits on the card edge, the nearer in proportion (FTI Figure 6-12)', () => {
+    const p = pencil(pointOn(180, 20), pointOn(90, 10));
+    close(p.scale, 20);
+    close(Math.hypot(p.a.x, p.a.y), 1);
+    close(Math.hypot(p.f.x, p.f.y), 0.5);
+    // The FTI reads "approximately 030°".
+    expect(p.heading).toBeGreaterThan(20);
+    expect(p.heading).toBeLessThan(35);
+  });
+});
+
+describe('hint arc', () => {
+  test('always holds the heading, and stays put while it does', () => {
+    const rnd = seeded(7);
+    let lo = null;
+    let moves = 0;
+    for (let h = 0; h < 720; h += 0.5) {
+      const next = hintArc(lo, h, rnd);
+      if (next !== lo) moves += 1;
+      lo = next;
+      const into = norm360(h - lo);
+      expect(into).toBeGreaterThanOrEqual(1 - 1e-9);
+      expect(into).toBeLessThanOrEqual(19 + 1e-9);
+    }
+    expect(moves).toBeLessThan(200);
+  });
+});
+
+describe('scenarios', () => {
+  test.each(KINDS)('%s: a clearance, a start heading, and the map reaches the start', (kind) => {
+    const rnd = seeded(42);
+    for (let i = 0; i < 100; i += 1) {
+      const t = scenario(kind, { minD: 5, maxD: 15 }, rnd);
+      expect(typeof t.clearance).toBe('string');
+      expect(t.start.hdg).toBeGreaterThanOrEqual(1);
+      expect(t.start.hdg).toBeLessThanOrEqual(360);
+      expect(extentOf(t)).toBeGreaterThan(dmeOf(t.start));
+    }
+  });
+  test.each(['intercepts', 'point', 'holding'])('%s: the start falls within the distances asked', (kind) => {
+    const rnd = seeded(9);
+    const ds = Array.from({ length: 100 }, () => dmeOf(scenario(kind, { minD: 5, maxD: 15 }, rnd).start));
+    expect(Math.min(...ds)).toBeGreaterThanOrEqual(5 - 1e-9);
+    expect(Math.max(...ds)).toBeLessThanOrEqual(15 + 1e-9);
+  });
+  test.each(['point', 'holding'])('%s: the fix is at least 4 NM from the start', (kind) => {
+    const rnd = seeded(5);
+    const gaps = Array.from({ length: 100 }, () => {
+      const t = scenario(kind, { minD: 5, maxD: 15 }, rnd);
+      return distance(t.start, t.fix);
+    });
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4);
+  });
+  test('point to point: the fix within the distances, said as radial/DME', () => {
+    const rnd = seeded(11);
+    for (let i = 0; i < 100; i += 1) {
+      const t = scenario('point', { minD: 5, maxD: 15 }, rnd);
+      expect(t.fixDme).toBeGreaterThanOrEqual(5);
+      expect(t.fixDme).toBeLessThanOrEqual(15);
+      expect(t.clearance).toMatch(/^Proceed direct to the \d{3}\/\d+\.$/);
+    }
+  });
+  test('a hold is named by the side it lies on', () => {
+    expect(cardinal(225)).toBe('southwest');
+    const t = scenario('holding', {}, seeded(3));
+    expect(t.clearance).toMatch(/^Hold (north|northeast|east|southeast|south|southwest|west|northwest) of /);
+  });
+});
+
+describe('holding pattern', () => {
+  test('a closed racetrack on the holding side', () => {
+    const fix = { x: 0, y: 0 };
+    const pts = holdPattern({ fix, inbound: 360, right: true }, 180);
+    // Right turns inbound north: the pattern lies east of the inbound course.
+    expect(Math.max(...pts.map((p) => p.x))).toBeCloseTo(2 * turnRadius(180), 6);
+    expect(Math.min(...pts.map((p) => p.x))).toBeGreaterThan(-1e-9);
+    // The outbound leg is a minute long, 3 NM at 180 knots, below the fix.
+    expect(Math.min(...pts.map((p) => p.y))).toBeCloseTo(-3 - turnRadius(180), 6);
+    const last = pts[pts.length - 1];
+    close(last.x, 0);
+    close(last.y, 0);
+  });
+});

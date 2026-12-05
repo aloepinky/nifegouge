@@ -29,6 +29,8 @@ const PATHS = {
   ),
   docs: <><path d="M3 7h6l2 2h10v10H3Z" /><path d="M3 7V5h6l2 2" /></>,
   questions: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.2 2.4c-.6.2-.7.7-.7 1.3M12 17h.01" /></>,
+  // A compass card with a course pointer through it.
+  hsi: <><circle cx="12" cy="12" r="9" /><path d="M12 4 14.5 7.5h-5ZM12 7.5V10M12 16v4M14 9.5v5" /></>,
   whiz: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="2" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M18 18l-2-2" /></>,
 };
 
