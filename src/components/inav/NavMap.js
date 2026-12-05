@@ -1,5 +1,5 @@
 import React, { useMemo, useRef } from 'react';
-import { VOR, dmeOf, holdPattern, pointOn } from './inavModel';
+import { VOR, dmeOf, fmt3, holdPattern, pointOn } from './inavModel';
 import SECTIONAL_IMAGE from './sectionalImage';
 
 // The map above the HSI: magnetic north up (the VOR's), or true north up, NM units with y flipped, the station at
@@ -116,12 +116,38 @@ function Spiderweb({ E, up }) {
   );
 }
 
-function Task({ task, tas, E, hints, entry }) {
+// A lead hint: a short bar across the radial at the lead point DME, or along the lead radial
+// across the arc, with its figure beside it (upright on the screen, turned back by `up`).
+function Lead({ radial, dme, across, label, E, up }) {
+  const h = E * 0.08;
+  const p = pointOn(radial, dme);
+  const a = across ? pointOn(radial + 90, h) : pointOn(radial, h);
+  // The figure beside the bar's right end, clear of the arc and the radial.
+  const lp = across ? pointOn(radial + 90, h + E * 0.2) : pointOn(radial + 90, E * 0.2);
+  return (
+    <g>
+      <Haloed kind="lead">
+        <line x1={p.x - a.x} y1={-(p.y - a.y)} x2={p.x + a.x} y2={-(p.y + a.y)} vectorEffect="non-scaling-stroke" />
+      </Haloed>
+      <text x={p.x + lp.x} y={-(p.y + lp.y)} transform={`rotate(${up} ${p.x + lp.x} ${-(p.y + lp.y)})`} className="inav-map-ident inav-map-entry" fontSize={E * 0.05} strokeWidth={E * 0.012} textAnchor="middle" dominantBaseline="central">
+        {label}
+      </text>
+    </g>
+  );
+}
+
+function Task({ task, tas, E, hints, entry, up }) {
   const far = E * ASPECT * 1.5;
   let lines = null;
   if (task.kind === 'intercepts') {
     const end = pointOn(task.radial, far);
-    lines = <line x1={0} y1={0} x2={end.x} y2={-end.y} vectorEffect="non-scaling-stroke" />;
+    lines = (
+      <>
+        <line x1={0} y1={0} x2={end.x} y2={-end.y} vectorEffect="non-scaling-stroke" />
+        {/* Intercepting off an arc: the arc being flown too. */}
+        {task.arc && <circle r={task.arc.dme} fill="none" vectorEffect="non-scaling-stroke" />}
+      </>
+    );
   } else if (task.kind === 'arcing') {
     // The arc, and the radial flown out to it (none when the arc begins at a fix).
     const end = pointOn(task.startRadial, task.fix ? 0 : far);
@@ -138,6 +164,8 @@ function Task({ task, tas, E, hints, entry }) {
   return (
     <g>
       {lines && <Haloed kind="task">{lines}</Haloed>}
+      {hints.leadDme != null && <Lead radial={task.startRadial} dme={hints.leadDme} across label={`Lead ${hints.leadDme.toFixed(1)} DME`} E={E} up={up} />}
+      {hints.leadRadial != null && <Lead radial={hints.leadRadial} dme={task.arc.dme} label={`Lead ${fmt3(hints.leadRadial)}`} E={E} up={up} />}
       {entry && (
         <Haloed kind="entry">
           <polyline points={entry.points.map(sv).join(' ')} fill="none" vectorEffect="non-scaling-stroke" />
@@ -282,7 +310,7 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, chart, 
       {chart && <Chart E={E} turn={up - VOR.declination} />}
       <g transform={`rotate(${up})`}>
       {spider && <Spiderweb E={E} up={-up} />}
-      <Task task={task} tas={tas} E={E} hints={hints} entry={entry} />
+      <Task task={task} tas={tas} E={E} hints={hints} entry={entry} up={-up} />
       {showTrack && track.length > 1 && (
         <Haloed kind="track">
           <polyline points={track.map(sv).join(' ')} fill="none" vectorEffect="non-scaling-stroke" />

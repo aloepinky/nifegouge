@@ -12784,10 +12784,6 @@ button.epl-modal-close:hover {
 /* ===================================================================
    Instrument Navigation (/primary/inav, inav/)
    =================================================================== */
-.inav-subnav {
-  margin-bottom: 0;
-}
-
 .inav-page {
   display: flex;
   flex-direction: column;
@@ -12911,28 +12907,6 @@ button.epl-modal-close:hover {
   color: var(--ink-muted);
 }
 
-.inav-fold {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  width: 100%;
-  padding: 0;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--ink-muted);
-  background: none;
-  border: 0;
-  cursor: pointer;
-}
-
-.inav-fold:hover {
-  background: none;
-  color: var(--ink);
-}
-
 .inav-side-list {
   display: flex;
   flex-direction: column;
@@ -13023,11 +12997,6 @@ button.epl-modal-close:hover {
   background: var(--btn);
   border-color: var(--btn);
   color: var(--on-brand);
-}
-
-.inav-caret {
-  font-size: 11px;
-  color: var(--ink-muted);
 }
 
 .inav-num,
@@ -13190,6 +13159,65 @@ button.epl-modal-close:hover {
   stroke: var(--ink);
   stroke-width: 3;
   stroke-dasharray: 10 6;
+}
+
+.inav-halo--lead {
+  stroke-width: 7;
+}
+
+.inav-line--lead {
+  stroke: #0a6d8a;
+  stroke-width: 3.5;
+}
+
+/* The kind of task, above the clearance. */
+.inav-tasks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.inav-mode {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.inav-mode-btn {
+  padding: 5px 12px;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 0;
+  cursor: pointer;
+}
+
+.inav-mode-btn + .inav-mode-btn {
+  border-left: 1px solid var(--line);
+}
+
+.inav-mode-btn[aria-checked="true"] {
+  color: #ffffff;
+  background: #003b4f;
+}
+
+.inav-hint-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.inav-hint-group-label {
+  font-size: 12px;
+  color: var(--ink-muted);
 }
 
 .inav-halo--entry {

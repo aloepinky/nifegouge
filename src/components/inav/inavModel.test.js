@@ -1,6 +1,6 @@
 import {
   SRT, angleDiff, bearing, cdi, distance, dmeOf, extentOf, fmt3, groundTrack, heading360, hintArc,
-  holdEntry, holdPattern, nextTask, norm360, progress, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
+  holdEntry, holdPattern, leadDme, leadRadial, nextTask, norm360, progress, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
 } from './inavModel';
 
 const close = (a, b, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
@@ -334,5 +334,24 @@ describe('the next task', () => {
       const t = nextTask(prev, ac, ['holding'], { minD: 5, maxD: 15 }, rnd);
       expect(t.clearance).toMatch(t.fixDme === 0 ? /^Hold .* of the VOR/ : /^Proceed direct to the \d{3}\/\d+ fix\. Hold /);
     }
+  });
+});
+
+describe('leads (FTI §605 and §607)', () => {
+  test('lead point DME: 0.9 NM short of the arc at 180 knots', () => {
+    close(leadDme({ dme: 12, outbound: true }, 180), 11.1);
+    close(leadDme({ dme: 12, outbound: false }, 180), 12.9);
+  });
+  test('lead radial: 4.5 radials short on the 12 DME arc at 180 knots', () => {
+    close(leadRadial({ radial: 180, arc: { dme: 12, clockwise: true } }, 180), 175.5);
+    close(leadRadial({ radial: 180, arc: { dme: 12, clockwise: false } }, 180), 184.5);
+  });
+  test('the chained tasks carry what the leads need', () => {
+    const rnd = seeded(41);
+    const ac = { ...pointOn(90, 12), hdg: 270, t: 0 };
+    const i = nextTask({ kind: 'arcing', dme: 12, clockwise: true }, ac, ['intercepts'], {}, rnd);
+    expect(i.arc).toEqual({ dme: 12, clockwise: true });
+    const a = nextTask({ kind: 'intercepts', radial: 90, inbound: false }, ac, ['arcing'], {}, rnd);
+    expect(a.outbound).toBe(true);
   });
 });

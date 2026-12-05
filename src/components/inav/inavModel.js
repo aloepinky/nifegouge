@@ -142,10 +142,9 @@ export function holdPattern({ fix, inbound, right }, tas, legSec = 60) {
 }
 
 // The holding entry for an aircraft reaching the fix on `hdg` (AIM 5-3-8): direct, parallel or
-// teardrop, and its no-wind path from the fix until it is inbound at the fix again. The 70° line
-// runs through the fix on the non-holding side: arriving from the holding side beyond the fix
-// (110°) is a parallel, from the 70° wedge on the non-holding side a teardrop, the other half a
-// direct. For right turns inbound 360: teardrop arriving on 111 to 180, parallel 181 to 290.
+// teardrop, and its no-wind path from the fix until it is inbound at the fix again. AIM Fig
+// 5-3-4: arriving from the holding side beyond the fix (110°) is a parallel, from the 70° wedge
+// on the non-holding side a teardrop, the other half a direct. For right turns inbound 360: teardrop arriving on 111 to 180, parallel 181 to 290.
 export function holdEntry({ fix, inbound, right }, hdg, tas) {
   const side = right ? 1 : -1;
   let a = angleDiff(hdg, inbound) * side;
@@ -240,7 +239,7 @@ export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.rando
       return {
         kind,
         start: { ...pointOn(r0, d0), hdg: heading360(outbound ? r0 : r0 + 180) },
-        startRadial: heading360(r0), dme, clockwise,
+        startRadial: heading360(r0), dme, clockwise, outbound,
         clearance: `Track ${outbound ? 'outbound' : 'inbound'} on the ${fmt3(r0)} radial. ${arcText()}`,
       };
     }
@@ -306,7 +305,7 @@ export function nextTask(prev, ac, kinds, opts = {}, random = Math.random) {
     const radial = heading360(r + turn * intBetween(3, 9, random) * 10);
     const inbound = random() < 0.5;
     return {
-      kind, start: from, radial, inbound,
+      kind, start: from, radial, inbound, arc: { dme: prev.dme, clockwise: prev.clockwise },
       clearance: `Continue the arc ${prev.clockwise ? 'clockwise' : 'counterclockwise'} and intercept the ${fmt3(radial)} radial ${inbound ? 'inbound' : 'outbound'}.`,
     };
   }
@@ -319,7 +318,7 @@ export function nextTask(prev, ac, kinds, opts = {}, random = Math.random) {
       if (dme >= 4) {
         const clockwise = random() < 0.5;
         return {
-          kind, start: from, startRadial: R, dme, clockwise,
+          kind, start: from, startRadial: R, dme, clockwise, outbound: !prev.inbound,
           clearance: `Continue ${way} on the ${fmt3(R)} radial. Arc ${clockwise ? 'clockwise' : 'counterclockwise'} at ${dme} DME.`,
         };
       }
@@ -346,6 +345,16 @@ export function nextTask(prev, ac, kinds, opts = {}, random = Math.random) {
     t.clearance = `Proceed direct to the ${fmt3(t.fixRadial)}/${t.fixDme} fix. ${t.clearance}`;
   }
   return t;
+}
+
+// Leads for a standard rate turn, no wind (FTI §605 and §607): the turn radius for 90° of turn
+// is 0.5% of the groundspeed. Off a radial onto an arc, start the turn that far short of the
+// arc's DME; off an arc onto a radial, (60 / DME) radials a mile times that radius short of it.
+export const leadDistance = (gs) => 0.005 * gs;
+export const leadDme = (task, gs) => task.dme + (task.outbound ? -1 : 1) * leadDistance(gs);
+export function leadRadial(task, gs) {
+  const radials = (60 / task.arc.dme) * leadDistance(gs);
+  return norm360(task.radial - (task.arc.clockwise ? 1 : -1) * radials);
 }
 
 // Arc tasks no longer name a radial to stop at: the arc is done after 10 radials on it.

@@ -1,24 +1,19 @@
 import React, { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 import Hsi from './Hsi';
 import NavMap from './NavMap';
 import {
-  KINDS, RATES, SRT, distance, extentOf, fmt3, groundTrack, heading360, hintArc, holdEntry, nextTask, pencil, progress,
+  KINDS, RATES, SRT, distance, extentOf, fmt3, groundTrack, heading360, hintArc, holdEntry, leadDme, leadRadial, nextTask, pencil, progress,
   scenario, step,
 } from './inavModel';
 
-// Instrument Navigation (/primary/inav/:tab): radial intercepts, point to point, arcing and
-// holding round CRP. The controls run across the top, the map is above, the HSI below; the
-// site sets the task and grades nothing. The aircraft can be slewed while paused, then flown at
+// Instrument Navigation (/primary/inav): radial intercepts, point to point, arcing and holding
+// round CRP. Above the clearance the kind of task: one (round keys) or a mix (checkboxes); the
+// map is above the HSI between two control columns. The site sets the task and grades nothing. The aircraft can be slewed while paused, then flown at
 // half or full standard rate.
 
-const TABS = [
-  { id: 'intercepts', kind: 'intercepts', label: 'Radial Intercepts' },
-  { id: 'point-to-point', kind: 'point', label: 'Point-to-Point' },
-  { id: 'arcing', kind: 'arcing', label: 'Arcing' },
-  { id: 'holding', kind: 'holding', label: 'Holding' },
-  { id: 'mixed', kind: 'mixed', label: 'Mixed' },
-];
+// The old tab paths, read once as the kind to start on.
+const TAB_KINDS = { intercepts: 'intercepts', 'point-to-point': 'point', arcing: 'arcing', holding: 'holding', mixed: 'mixed' };
 const KIND_LABELS = { intercepts: 'Radial intercepts', point: 'Point to point', arcing: 'Arcing', holding: 'Holding' };
 
 const SPEEDS = [1, 2, 5, 10, 20, 50];
@@ -31,23 +26,25 @@ const DEFAULTS = {
   speed: 1, tas: 180, minD: 5, maxD: 20,
   wind: 'off', windFrom: 270, windKt: 15,
   chart: true, spider: false, showTrack: true, north: 'magnetic', showMap: true,
+  mode: 'single', single: 'point',
   mix: { intercepts: true, point: true, arcing: true, holding: true },
 };
 
-// The hints there are on each tab; all start off with each new task.
-const HINTS = {
-  intercepts: [],
-  point: ['ruler', 'pencil', 'arc'],
-  arcing: ['ruler', 'pencil', 'arc'],
-  holding: ['ruler', 'pencil', 'arc', 'pattern', 'entry'],
-};
-const HINT_LABELS = {
-  ruler: 'Ruler on needles',
-  pencil: 'Pencil to the fix',
-  arc: '20° arc holding the heading',
-  pattern: 'Holding pattern',
-  entry: 'Entry',
-};
+// Every hint, always listed, grouped by the task it serves; each is greyed while the task in
+// hand has no use for it, and all are off again with each new task.
+const HINT_GROUPS = [
+  { label: 'To a fix', hints: [['ruler', 'Ruler on needles'], ['pencil', 'Pencil to the fix'], ['arc', '20° arc holding the heading']] },
+  { label: 'Radial intercepts', hints: [['leadRadial', 'Lead radial off the arc']] },
+  { label: 'Arcing', hints: [['leadDme', 'Lead point DME off the radial']] },
+  { label: 'Holding', hints: [['pattern', 'Holding pattern'], ['entry', 'Entry']] },
+];
+// Whether a hint serves this task, and if not why.
+function hintUse(k, task) {
+  if (k === 'ruler' || k === 'pencil' || k === 'arc') return task.fix ? null : 'Only with a fix to fly to';
+  if (k === 'leadRadial') return task.kind === 'intercepts' && task.arc ? null : 'Only intercepting a radial off an arc';
+  if (k === 'leadDme') return task.kind === 'arcing' && !task.fix ? null : 'Only turning onto an arc off a radial';
+  return task.hold ? null : 'Only holding';
+}
 const NO_HINTS = {};
 const STORE = 'inavSettings';
 
@@ -58,6 +55,8 @@ function loadSettings() {
     if (!['off', 'set', 'random'].includes(saved.wind)) delete saved.wind;
     if (!SPEEDS.includes(saved.speed)) delete saved.speed;
     if (!saved.mix || !KINDS.some((k) => saved.mix[k])) delete saved.mix;
+    if (!KINDS.includes(saved.single)) delete saved.single;
+    if (!['single', 'mixed'].includes(saved.mode)) delete saved.mode;
     return { ...DEFAULTS, ...saved };
   } catch (e) {
     return { ...DEFAULTS };
@@ -80,7 +79,7 @@ const clock = (sec) => {
 const isField = (el) => /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName);
 
 // The kinds of task a tab sets: its own, or on Mixed those ticked.
-const kindsFor = (kind, settings) => (kind === 'mixed' ? KINDS.filter((k) => settings.mix[k]) : [kind]);
+const kindsFor = (settings) => (settings.mode === 'mixed' ? KINDS.filter((k) => settings.mix[k]) : [settings.single]);
 
 let taskSerial = 0;
 const dressed = (task, wind) => ({
@@ -91,8 +90,8 @@ const dressed = (task, wind) => ({
 });
 
 // A task from a fresh start.
-function newTask(kind, settings) {
-  const kinds = kindsFor(kind, settings);
+function newTask(settings) {
+  const kinds = kindsFor(settings);
   return dressed(scenario(kinds[Math.floor(Math.random() * kinds.length)], settings));
 }
 
@@ -142,51 +141,72 @@ function Check({ label, checked, onChange, disabled, locked, title }) {
   );
 }
 
-// The hints, folded under their heading in the right column. Those that need a fix are greyed
-// on a task without one (arcing off a radial).
-function Hints({ kinds, hints, setHints, hasFix }) {
-  const [open, setOpen] = useState(false);
-  const needsFix = (k) => k === 'pencil' || k === 'arc';
-  const on = kinds.filter((k) => hints[k] && (hasFix || !needsFix(k))).length;
+// The hints, all of them, under the task each serves.
+function Hints({ task, hints, setHints }) {
   return (
     <section className="inav-side-group">
-      <button type="button" className="inav-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span>Hints{on ? ` (${on} on)` : ''}</span>
-        <span className="inav-caret" aria-hidden="true">{open ? '▴' : '▾'}</span>
-      </button>
-      {open && (
-        <div className="inav-side-list">
-          {kinds.map((k) => (
-            <Check
-              key={k}
-              label={HINT_LABELS[k]}
-              checked={!!hints[k]}
-              onChange={(v) => setHints({ ...hints, [k]: v })}
-              disabled={needsFix(k) && !hasFix}
-              title={needsFix(k) && !hasFix ? 'Only with a fix to fly to' : undefined}
-            />
-          ))}
+      <h3 className="inav-side-title">Hints</h3>
+      {HINT_GROUPS.map((g) => (
+        <div key={g.label} className="inav-hint-group">
+          <span className="inav-hint-group-label">{g.label}</span>
+          {g.hints.map(([k, label]) => {
+            const why = hintUse(k, task);
+            return (
+              <Check key={k} label={label} checked={!!hints[k]} onChange={(v) => setHints({ ...hints, [k]: v })} disabled={!!why} title={why || undefined} />
+            );
+          })}
         </div>
-      )}
+      ))}
     </section>
   );
 }
 
-// Each tab is its own trainer (keyed), so a new tab starts a new task from scratch.
-export default function InstrumentNav() {
-  const { tab } = useParams();
-  const active = TABS.find((t) => t.id === tab) || TABS[0];
-  return <Trainer key={active.id} active={active} />;
+// The kind of task, above the clearance: one at a time on round keys, or a mix on checkboxes.
+function TaskPicker({ settings, set }) {
+  const mixed = settings.mode === 'mixed';
+  const ticked = KINDS.filter((k) => settings.mix[k]);
+  return (
+    <div className="inav-tasks" role="group" aria-label="Tasks">
+      <div className="inav-mode" role="radiogroup" aria-label="One kind of task or a mix">
+        {[['single', 'Single'], ['mixed', 'Mixed']].map(([m, label]) => (
+          <button key={m} type="button" role="radio" aria-checked={settings.mode === m} className="inav-mode-btn" onClick={() => set({ mode: m })}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {KINDS.map((k) => (mixed ? (
+        <Check
+          key={k}
+          label={KIND_LABELS[k]}
+          checked={!!settings.mix[k]}
+          onChange={(v) => set({ mix: { ...settings.mix, [k]: v } })}
+          locked={settings.mix[k] && ticked.length === 1}
+          title={settings.mix[k] && ticked.length === 1 ? 'At least one kind of task' : undefined}
+        />
+      ) : (
+        <label key={k} className="inav-check">
+          <input type="radio" name="inav-single" checked={settings.single === k} onChange={() => set({ single: k })} />
+          <span>{KIND_LABELS[k]}</span>
+        </label>
+      )))}
+    </div>
+  );
 }
 
-function Trainer({ active }) {
-  const [settings, setSettings] = useState(loadSettings);
+export default function InstrumentNav() {
+  const { tab } = useParams();
+  const [settings, setSettings] = useState(() => {
+    const saved = loadSettings();
+    const k = TAB_KINDS[tab];
+    if (k === 'mixed') return { ...saved, mode: 'mixed' };
+    return k ? { ...saved, mode: 'single', single: k } : saved;
+  });
   const set = (patch) => setSettings((old) => ({ ...old, ...patch }));
   useEffect(() => {
     try { localStorage.setItem(STORE, JSON.stringify(settings)); } catch (e) { /* private mode */ }
   }, [settings]);
 
-  const [task, setTask] = useState(() => newTask(active.kind, settings));
+  const [task, setTask] = useState(() => newTask(settings));
   const [course, setCourse] = useState(360);
   const [bug, setBug] = useState(() => task.start.hdg);
   const [playing, setPlaying] = useState(false);
@@ -208,7 +228,7 @@ function Trainer({ active }) {
   const live = useRef({});
   live.current.speed = settings.speed;
   live.current.wind = wind;
-  live.current.kinds = kindsFor(active.kind, settings);
+  live.current.kinds = kindsFor(settings);
   live.current.opts = settings;
   if (live.current.task !== task) {
     live.current.task = task;
@@ -230,12 +250,25 @@ function Trainer({ active }) {
   }, []);
 
   const fresh = useCallback(() => {
-    const t = newTask(active.kind, settings);
+    const t = newTask(settings);
     setTask(t);
     setHintOn(NO_HINTS);
     setDoneCount(0);
     begin(t, settings.tas);
-  }, [active.kind, settings, begin]);
+  }, [settings, begin]);
+
+  // A new task when the kind changes: Single to Mixed and back, another round key, or the task
+  // in hand no longer among those ticked.
+  const kindKey = settings.mode === 'mixed' ? 'mixed' : settings.single;
+  const firstKind = useRef(kindKey);
+  useEffect(() => {
+    if (firstKind.current === kindKey) return;
+    firstKind.current = kindKey;
+    fresh();
+  }, [kindKey, fresh]);
+  useEffect(() => {
+    if (settings.mode === 'mixed' && !settings.mix[task.kind]) fresh();
+  }, [settings.mode, settings.mix, task.kind, fresh]);
 
   // TAS applies at once, flying or not.
   useEffect(() => {
@@ -332,15 +365,15 @@ function Trainer({ active }) {
   if (arcLo.current.task !== task) arcLo.current = { task, lo: null };
   if (task.fix) arcLo.current.lo = hintArc(arcLo.current.lo, pencil(s, task.fix).heading);
 
-  const hasFix = !!task.fix;
-  const kinds = HINTS[task.kind];
-  const hinted = (k) => kinds.includes(k) && !!hintOn[k];
+  const hinted = (k) => !!hintOn[k] && !hintUse(k, task);
   const hints = {
     ruler: hinted('ruler'),
-    pencil: hinted('pencil') && hasFix,
-    arc: hinted('arc') && hasFix,
+    pencil: hinted('pencil'),
+    arc: hinted('arc'),
     pattern: hinted('pattern'),
     entry: hinted('entry'),
+    leadRadial: hinted('leadRadial') ? leadRadial(task, gs) : null,
+    leadDme: hinted('leadDme') ? leadDme(task, gs) : null,
   };
 
   // The holding entry for the heading the aircraft would reach the fix on, kept once it is
@@ -360,16 +393,8 @@ function Trainer({ active }) {
 
   return (
     <div>
-      <div className="sub-navbar sub-navbar--wrappable inav-subnav">
-        <div className="sub-navbar-tabs">
-          {TABS.map((t) => (
-            <Link key={t.id} to={`/primary/inav/${t.id}`} className={`sub-navbar-link${t.id === active.id ? ' active' : ''}`}>
-              {t.label}
-            </Link>
-          ))}
-        </div>
-      </div>
       <div className="inav-page">
+        <TaskPicker settings={settings} set={set} />
         <div className="inav-clearance">
           <div>
             <span className="inav-clearance-label">
@@ -465,26 +490,8 @@ function Trainer({ active }) {
             </div>
           </div>
 
-          {/* Right: (on Mixed, the kinds of task), speed, wind, map options, hints. */}
+          {/* Right: speed, wind, map options, hints. */}
           <aside className="inav-side inav-side--right">
-            {active.kind === 'mixed' && (
-              <section className="inav-side-group">
-                <h3 className="inav-side-title">Tasks</h3>
-                {KINDS.map((k) => {
-                  const last = settings.mix[k] && KINDS.filter((x) => settings.mix[x]).length === 1;
-                  return (
-                    <Check
-                      key={k}
-                      label={KIND_LABELS[k]}
-                      checked={!!settings.mix[k]}
-                      onChange={(v) => set({ mix: { ...settings.mix, [k]: v } })}
-                      locked={last}
-                      title={last ? 'At least one kind of task' : undefined}
-                    />
-                  );
-                })}
-              </section>
-            )}
             <section className="inav-side-group">
               <div className="inav-side-row">
                 <button type="button" className="inav-btn inav-btn--go" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
@@ -547,7 +554,7 @@ function Trainer({ active }) {
                 <span className="inav-unit">NM</span>
               </div>
             </section>
-            {kinds.length > 0 && <Hints kinds={kinds} hints={hintOn} setHints={setHintOn} hasFix={hasFix} />}
+            <Hints task={task} hints={hintOn} setHints={setHintOn} />
           </aside>
         </div>
       </div>
