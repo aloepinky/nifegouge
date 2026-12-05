@@ -12958,6 +12958,23 @@ button.epl-modal-close:hover {
   color: var(--ink-muted);
 }
 
+.inav-done {
+  margin-left: 10px;
+  color: var(--ink-accent);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.inav-clearance-text--new {
+  animation: inav-new 1.6s ease-out;
+}
+
+@keyframes inav-new {
+  from {
+    color: var(--ink-accent);
+  }
+}
+
 .inav-clearance-text {
   margin: 2px 0 0;
   font-size: 17px;
@@ -13256,31 +13273,68 @@ button.epl-modal-close:hover {
 }
 
 /* The T-6B's livery. */
+/* The T-6B: paint, so literal colours in both themes. Its units are feet. */
 .inav-t6-white {
-  fill: #ffffff;
+  fill: #f6f8f9;
   stroke: #1b2a33;
-  stroke-width: 0.03;
+  stroke-width: 0.16;
   stroke-linejoin: round;
 }
 
 .inav-t6-red {
-  fill: #e0362c;
+  fill: #d7262b;
+}
+
+.inav-t6-edge {
+  stroke: #1b2a33;
+  stroke-width: 0.16;
+  stroke-linejoin: round;
+}
+
+.inav-t6-black {
+  fill: #1b2226;
+}
+
+.inav-t6-panel {
+  fill: none;
+  stroke: #8b979e;
+  stroke-width: 0.1;
 }
 
 .inav-t6-canopy {
-  fill: #2c4352;
+  fill: #2b4150;
   stroke: #1b2a33;
-  stroke-width: 0.02;
+  stroke-width: 0.14;
 }
 
-.inav-t6-prop {
-  stroke: #1b2a33;
-  stroke-width: 0.05;
+.inav-t6-frame {
+  fill: none;
+  stroke: #c9d1d6;
+  stroke-width: 0.16;
+}
+
+.inav-t6-insignia-white {
+  fill: #ffffff;
+}
+
+.inav-t6-insignia-blue {
+  fill: #1f3f7a;
+}
+
+.inav-t6-disc {
+  fill: #1b2226;
+  fill-opacity: 0.25;
+}
+
+.inav-t6-blade {
+  stroke: #1b2226;
+  stroke-width: 0.35;
   stroke-linecap: round;
+  stroke-opacity: 0.55;
 }
 
 .inav-t6-spinner {
-  fill: #1b2a33;
+  fill: #1b2226;
 }
 
 .inav-hsi {

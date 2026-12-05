@@ -123,7 +123,8 @@ function Task({ task, tas, E, hints, entry }) {
     const end = pointOn(task.radial, far);
     lines = <line x1={0} y1={0} x2={end.x} y2={-end.y} vectorEffect="non-scaling-stroke" />;
   } else if (task.kind === 'arcing') {
-    const end = pointOn(task.radial, far);
+    // The arc, and the radial flown out to it (none when the arc begins at a fix).
+    const end = pointOn(task.startRadial, task.fix ? 0 : far);
     lines = (
       <>
         <circle r={task.dme} fill="none" vectorEffect="non-scaling-stroke" />
@@ -158,21 +159,83 @@ const VORTAC_TABS = [
   tab(-0.5, H, 0.5, H, 0, 1),
 ].join('');
 
-// The T-6B from above, nose up, a unit long each side of its centre: tapered wing with rounded
-// tips, tailplane, long tandem canopy, four-blade prop; white with the training command's red
-// tips and fin.
+// The T-6B from above, nose up, drawn in feet to its own proportions (33.4 ft span, 33.3 ft
+// long) and scaled to a unit each side of its centre: tapered wing with the training command's
+// red tips, red tailplane and fin, black anti-glare panel ahead of the long tandem canopy, the
+// national insignia on the left wing, and the four-blade prop turning. x is right, y aft.
+const f2 = (n) => n.toFixed(2);
+const poly2 = (pts) => `M${pts.map(([x, y]) => `${f2(x)} ${f2(y)}`).join('L')}Z`;
+const both = (pts) => [...pts, ...pts.slice().reverse().map(([x, y]) => [-x, y])];
+const HALF_SPAN = 16.7;
+const W_ROOT = 1.6;
+const wLE = (x) => -4.4 + (1.9 * (x - W_ROOT)) / (HALF_SPAN - W_ROOT);
+const wTE = (x) => 3.3 - (1.9 * (x - W_ROOT)) / (HALF_SPAN - W_ROOT);
+const wingHalf = (k) => `M${f2(k * W_ROOT)} ${f2(wLE(W_ROOT))}L${f2(k * (HALF_SPAN - 0.4))} ${f2(wLE(HALF_SPAN - 0.4))}`
+  + `Q${f2(k * HALF_SPAN)} ${f2(wLE(HALF_SPAN))} ${f2(k * HALF_SPAN)} ${f2(wLE(HALF_SPAN) + 0.9)}`
+  + `L${f2(k * HALF_SPAN)} ${f2(wTE(HALF_SPAN) - 0.5)}Q${f2(k * HALF_SPAN)} ${f2(wTE(HALF_SPAN))} ${f2(k * (HALF_SPAN - 0.5))} ${f2(wTE(HALF_SPAN))}`
+  + `L${f2(k * W_ROOT)} ${f2(wTE(W_ROOT))}Z`;
+const T6_WING = wingHalf(1) + wingHalf(-1);
+const tipHalf = (k) => {
+  const x0 = HALF_SPAN - 1.7;
+  return `M${f2(k * x0)} ${f2(wLE(x0))}L${f2(k * (HALF_SPAN - 0.4))} ${f2(wLE(HALF_SPAN - 0.4))}`
+    + `Q${f2(k * HALF_SPAN)} ${f2(wLE(HALF_SPAN))} ${f2(k * HALF_SPAN)} ${f2(wLE(HALF_SPAN) + 0.9)}`
+    + `L${f2(k * HALF_SPAN)} ${f2(wTE(HALF_SPAN) - 0.5)}Q${f2(k * HALF_SPAN)} ${f2(wTE(HALF_SPAN))} ${f2(k * (HALF_SPAN - 0.5))} ${f2(wTE(HALF_SPAN))}`
+    + `L${f2(k * x0)} ${f2(wTE(x0))}Z`;
+};
+const T6_TIPS = tipHalf(1) + tipHalf(-1);
+// Ailerons and flaps, as panel lines along the trailing edge.
+const T6_PANELS = [1, -1].map((k) => {
+  const at = (x) => `${f2(k * x)} ${f2(wTE(x) - 1.0)}`;
+  return `M${at(2.2)}L${at(9.2)}M${f2(k * 9.2)} ${f2(wTE(9.2) - 1.0)}L${f2(k * 9.2)} ${f2(wTE(9.2))}M${at(9.4)}L${at(14.8)}`;
+}).join('');
+const T6_STAB = poly2(both([[0.5, 11.2], [7.6, 13.3], [7.9, 13.6], [7.9, 15.0], [0.5, 15.3]]));
+const T6_FIN = 'M0 9.6L0.32 10.6L0.36 16.3L-0.36 16.3L-0.32 10.6Z';
+const T6_FUSELAGE = 'M0 -16.2C0.9 -16.2 1.45 -15.4 1.6 -14.2L1.75 -10.5L1.78 -5L1.6 1L1.2 7L0.75 12L0.45 16.3L-0.45 16.3L-0.75 12L-1.2 7L-1.6 1L-1.78 -5L-1.75 -10.5L-1.6 -14.2C-1.45 -15.4 -0.9 -16.2 0 -16.2Z';
+const T6_ANTIGLARE = 'M0 -13.6C0.75 -13.6 1.15 -12.6 1.2 -11.4L1.15 -9.2L-1.15 -9.2L-1.2 -11.4C-1.15 -12.6 -0.75 -13.6 0 -13.6Z';
+const T6_CANOPY = 'M0 -9.2C0.75 -9.2 1.08 -8.2 1.12 -6.6L1.12 -1.4C1.08 0.2 0.7 1.3 0 1.4C-0.7 1.3 -1.08 0.2 -1.12 -1.4L-1.12 -6.6C-1.08 -8.2 -0.75 -9.2 0 -9.2Z';
+// The bow between the cockpits and the windscreen frame.
+const T6_FRAMES = 'M-1.12 -4.1L1.12 -4.1M-1.0 -7.9L1.0 -7.9';
+const T6_EXHAUST = 'M1.6 -11.6L2.05 -11.3L2.05 -10.3L1.68 -10.1ZM-1.6 -11.6L-2.05 -11.3L-2.05 -10.3L-1.68 -10.1Z';
+
+const T6_STAR = (() => {
+  const pts = [];
+  for (let i = 0; i < 10; i += 1) {
+    const r = i % 2 ? 0.42 : 1.05;
+    const a = (i * Math.PI) / 5 - Math.PI / 2; // a point toward the nose
+    pts.push([r * Math.cos(a), r * Math.sin(a)]);
+  }
+  return poly2(pts);
+})();
+
+function T6Insignia({ x, y }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(0.72)`}>
+      <rect className="inav-t6-insignia-white" x={-2.3} y={-0.42} width={4.6} height={0.84} />
+      <rect className="inav-t6-red" x={-2.3} y={-0.12} width={4.6} height={0.24} />
+      <circle className="inav-t6-insignia-blue" r={1.15} />
+      <path className="inav-t6-insignia-white" d={T6_STAR} />
+    </g>
+  );
+}
+
 function T6B() {
   return (
-    <g className="inav-t6">
-      <path className="inav-t6-white" d="M.1-.21L.95-.12Q1-.11 1-.06V.02Q1 .07.95.07L.1.17H-.1L-.95.07Q-1 .07-1 .02V-.06Q-1-.11-.95-.12L-.1-.21Z" />
-      <path className="inav-t6-red" d="M.86-.13L.95-.12Q1-.11 1-.06V.02Q1 .07.95.07L.86.08ZM-.86-.13L-.95-.12Q-1-.11-1-.06V.02Q-1 .07-.95.07L-.86.08Z" />
-      <path className="inav-t6-white" d="M.05.72L.36.79Q.4.8.4.84V.88Q.4.91.36.91L.05.93H-.05L-.36.91Q-.4.91-.4.88V.84Q-.4.8-.36.79L-.05.72Z" />
-      <path className="inav-t6-red" d="M.3.775L.36.79Q.4.8.4.84V.88Q.4.91.36.91L.3.915ZM-.3.775L-.36.79Q-.4.8-.4.84V.88Q-.4.91-.36.91L-.3.915Z" />
-      <path className="inav-t6-white" d="M0-.96C.07-.96.1-.88.11-.78L.12-.2L.1.3L.05.95Q0 .99-.05.95L-.1.3L-.12-.2L-.11-.78C-.1-.88-.07-.96 0-.96Z" />
-      <path className="inav-t6-red" d="M-.025.58H.025V.97H-.025Z" />
-      <ellipse className="inav-t6-canopy" cx={0} cy={-0.38} rx={0.062} ry={0.25} />
-      <path className="inav-t6-prop" d="M-.3-1H.3M0-1.12V-.88" />
-      <circle className="inav-t6-spinner" cx={0} cy={-0.98} r={0.045} />
+    <g className="inav-t6" transform="scale(0.06)">
+      <path className="inav-t6-white" d={T6_STAB} />
+      <path className="inav-t6-red inav-t6-edge" d={T6_STAB} />
+      <path className="inav-t6-white" d={T6_WING} />
+      <path className="inav-t6-red inav-t6-edge" d={T6_TIPS} />
+      <path className="inav-t6-panel" d={T6_PANELS} />
+      <T6Insignia x={-11.4} y={-0.4} />
+      <path className="inav-t6-black" d={T6_EXHAUST} />
+      <path className="inav-t6-white" d={T6_FUSELAGE} />
+      <path className="inav-t6-black" d={T6_ANTIGLARE} />
+      <path className="inav-t6-canopy" d={T6_CANOPY} />
+      <path className="inav-t6-frame" d={T6_FRAMES} />
+      <path className="inav-t6-red inav-t6-edge" d={T6_FIN} />
+      <ellipse className="inav-t6-disc" cx={0} cy={-16.5} rx={4.1} ry={0.45} />
+      <path className="inav-t6-blade" d="M-3.9 -16.5L3.9 -16.5" />
+      <ellipse className="inav-t6-spinner" cx={0} cy={-16.3} rx={0.75} ry={0.85} />
     </g>
   );
 }

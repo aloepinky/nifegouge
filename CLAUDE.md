@@ -1030,7 +1030,7 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   only with wind. The heading readout's digits are one size (the user). VOR deviation is 5° a
   dot (inferred from the FTI's localizer "1.25° per dot, 4 times more sensitive"). Clicking CRS,
   the heading bug caption or the heading readout focuses its box.
-- Hints, folded in the right column, all off again with each new task and none on Radial
+- Hints, folded in the right column, all off again with each new task, chained ones too, and none on Radial
   Intercepts (the user): ruler on needles (eighths, quarters labelled, drawn over the needles),
   the pencil (aircraft to fix only; a line through the centre gives the answer away, the user),
   the 20° arc, and on Holding the holding pattern and the entry (`holdEntry`, AIM 5-3-8: the 70°
@@ -1039,6 +1039,17 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   Hide map sits at the map's top right.
 - Arcing starts half the time tracking a radial to the arc, half with a point to point to a fix
   on the arc (the user).
+- **A task done, the next follows on from where the aircraft is** (every tab; `progress` and
+  `nextTask`, tested; the user, 2026-12-04): an intercept is done within 2 radials tracking the
+  right way (30°), a point to point within 0.5 NM, an arc after 10 radials within 0.5 NM of it
+  the way cleared (so an arc names no radial to stop at), a hold back over the fix inbound at
+  least 150 s after first reaching it (the site's rule). Chaining: arc to radial carries on round
+  the arc to a radial 30° to 90° ahead; radial to arc carries on along the radial to an arc 3 to
+  6 NM on; radial to hold holds on that radial ahead or at the VOR; anything else, arc to hold
+  included, starts with a point to point. **Mixed** (`/primary/inav/mixed`) draws from the kinds
+  ticked (`mix`, at least one).
+- The T-6B on the map is drawn in feet to its own proportions, in the T-44C model's manner
+  (white, red tips, tailplane and fin, anti-glare panel, tandem canopy, insignia).
 - The map is the VOR's magnetic north up. The sectional is the site's own seamless join of the
   FAA's San Antonio and Brownsville GeoTIFFs at 28° N (`tools/inav-sectional.py`, numpy and
   Pillow, no GDAL; writes `public/inav/crp-sectional.webp` and `inav/sectionalImage.js` with

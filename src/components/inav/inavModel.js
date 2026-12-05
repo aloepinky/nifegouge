@@ -210,13 +210,13 @@ const intBetween = (lo, hi, random) => Math.floor(between(lo, hi + 1, random));
 export const KINDS = ['intercepts', 'point', 'arcing', 'holding'];
 
 // A task: where the aircraft starts, what is drawn on the map, and the clearance. Distances
-// fall between minD and maxD.
-export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.random) {
+// fall between minD and maxD. With `from` (the aircraft as it is) the task starts there.
+export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.random, from = null) {
   const lo = Math.min(minD, maxD);
   const hi = Math.max(minD, maxD);
-  const startRadial = intBetween(1, 360, random);
-  const startDme = between(lo, hi, random);
-  const start = { ...pointOn(startRadial, startDme), hdg: intBetween(1, 360, random) };
+  const startRadial = from ? radialOf(from) : intBetween(1, 360, random);
+  const startDme = from ? dmeOf(from) : between(lo, hi, random);
+  const start = from ? { x: from.x, y: from.y, hdg: from.hdg } : { ...pointOn(startRadial, startDme), hdg: intBetween(1, 360, random) };
 
   if (kind === 'intercepts') {
     const inbound = random() < 0.5;
@@ -231,19 +231,17 @@ export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.rando
   if (kind === 'arcing') {
     const dme = Math.max(Math.round(between(Math.max(lo, 6), Math.max(hi, 7), random)), 4);
     const clockwise = random() < 0.5;
-    const turn = clockwise ? 1 : -1;
-    const arcText = (r) => `Arc ${clockwise ? 'clockwise' : 'counterclockwise'} at ${dme} DME to the ${fmt3(r)} radial.`;
-    if (random() < 0.5) {
+    const arcText = () => `Arc ${clockwise ? 'clockwise' : 'counterclockwise'} at ${dme} DME.`;
+    if (!from && random() < 0.5) {
       // Off a radial: tracking it, in or out, to the arc.
       const outbound = random() < 0.6;
       const r0 = intBetween(1, 360, random);
       const d0 = outbound ? Math.max(1.5, dme - between(3, 6, random)) : dme + between(3, 6, random);
-      const radial = heading360(r0 + turn * intBetween(5, 12, random) * 10);
       return {
         kind,
         start: { ...pointOn(r0, d0), hdg: heading360(outbound ? r0 : r0 + 180) },
-        startRadial: heading360(r0), dme, clockwise, radial,
-        clearance: `Track ${outbound ? 'outbound' : 'inbound'} on the ${fmt3(r0)} radial. ${arcText(radial)}`,
+        startRadial: heading360(r0), dme, clockwise,
+        clearance: `Track ${outbound ? 'outbound' : 'inbound'} on the ${fmt3(r0)} radial. ${arcText()}`,
       };
     }
     // Off a fix: point to point to a fix on the arc, then the arc from it.
@@ -254,10 +252,9 @@ export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.rando
       fix = pointOn(entry, dme);
       if (distance(start, fix) >= 4) break;
     }
-    const radial = heading360(entry + turn * intBetween(5, 12, random) * 10);
     return {
-      kind, start, fix, fixRadial: entry, fixDme: dme, startRadial: entry, dme, clockwise, radial,
-      clearance: `Proceed direct to the ${fmt3(entry)}/${dme}. ${arcText(radial)}`,
+      kind, start, fix, fixRadial: entry, fixDme: dme, startRadial: entry, dme, clockwise,
+      clearance: `Proceed direct to the ${fmt3(entry)}/${dme}. ${arcText()}`,
     };
   }
 
@@ -293,6 +290,103 @@ export function scenario(kind, { minD = 5, maxD = 20 } = {}, random = Math.rando
     kind, start, fix, fixRadial: heading360(fixRadial), fixDme,
     clearance: `Proceed direct to the ${fmt3(fixRadial)}/${fixDme}.`,
   };
+}
+
+// The next task, flown on from where the aircraft is when one is done. `kinds` are those that
+// may come up. Off a radial, an arc is met further along that radial and a hold is on it (at a
+// fix ahead, or at the VOR inbound); off an arc, a radial is intercepted by carrying on round
+// the arc, and anything else begins with a point to point.
+export function nextTask(prev, ac, kinds, opts = {}, random = Math.random) {
+  const kind = kinds[Math.floor(random() * kinds.length)] || 'point';
+  const from = { x: ac.x, y: ac.y, hdg: ac.hdg };
+  const r = radialOf(from);
+  const d = dmeOf(from);
+  if (prev && prev.kind === 'arcing' && kind === 'intercepts') {
+    const turn = prev.clockwise ? 1 : -1;
+    const radial = heading360(r + turn * intBetween(3, 9, random) * 10);
+    const inbound = random() < 0.5;
+    return {
+      kind, start: from, radial, inbound,
+      clearance: `Continue the arc ${prev.clockwise ? 'clockwise' : 'counterclockwise'} and intercept the ${fmt3(radial)} radial ${inbound ? 'inbound' : 'outbound'}.`,
+    };
+  }
+  if (prev && prev.kind === 'intercepts' && (kind === 'arcing' || kind === 'holding')) {
+    const R = prev.radial;
+    const along = prev.inbound ? -1 : 1;
+    const way = prev.inbound ? 'inbound' : 'outbound';
+    if (kind === 'arcing') {
+      const dme = Math.round(d + along * between(3, 6, random));
+      if (dme >= 4) {
+        const clockwise = random() < 0.5;
+        return {
+          kind, start: from, startRadial: R, dme, clockwise,
+          clearance: `Continue ${way} on the ${fmt3(R)} radial. Arc ${clockwise ? 'clockwise' : 'counterclockwise'} at ${dme} DME.`,
+        };
+      }
+    } else {
+      const ahead = Math.round(d + along * between(3, 8, random));
+      const atStation = prev.inbound && (ahead < 3 || random() < 0.3);
+      if (atStation || ahead >= 3) {
+        const fixDme = atStation ? 0 : ahead;
+        const fix = pointOn(R, fixDme);
+        const toward = atStation || random() < 0.6;
+        const inbound = heading360(toward ? R + 180 : R);
+        const right = random() < 0.5;
+        const where = atStation ? 'the VOR' : `the ${fmt3(R)}/${fixDme} fix`;
+        return {
+          kind, start: from, fix, fixRadial: heading360(R), fixDme,
+          hold: { fix, inbound, right },
+          clearance: `Continue ${way} on the ${fmt3(R)} radial. Hold ${cardinal(inbound + 180)} of ${where} on the ${fmt3(R)} radial, ${right ? 'right' : 'left'} turns, 1-minute legs.`,
+        };
+      }
+    }
+  }
+  const t = scenario(kind, opts, random, from);
+  if (kind === 'holding' && t.fixDme > 0) {
+    t.clearance = `Proceed direct to the ${fmt3(t.fixRadial)}/${t.fixDme} fix. ${t.clearance}`;
+  }
+  return t;
+}
+
+// Arc tasks no longer name a radial to stop at: the arc is done after 10 radials on it.
+export const ARC_RADIALS = 10;
+export const ARC_TOL = 0.5;
+export const FIX_TOL = 0.5;
+export const RADIAL_TOL = 2;
+const TRACK_TOL = 30;
+const HOLD_MIN = 150; // s from reaching the fix: the entry flown before the fix counts again
+
+// Whether the task is done, given what was kept from the last look (`p`, null at first), the
+// aircraft and its ground track:
+// - an intercept, within 2 radials and tracking the right way (within 30°);
+// - a point to point, within 0.5 NM of the fix;
+// - an arc, within 0.5 NM of it over 10 radials in the direction cleared;
+// - a hold, back over the fix on the inbound course after the entry.
+export function progress(task, p, ac, track) {
+  const q = p || {};
+  if (task.kind === 'intercepts') {
+    const course = task.inbound ? task.radial + 180 : task.radial;
+    const done = dmeOf(ac) > 0.5
+      && Math.abs(angleDiff(radialOf(ac), task.radial)) <= RADIAL_TOL
+      && Math.abs(angleDiff(track, course)) <= TRACK_TOL;
+    return { done };
+  }
+  if (task.kind === 'point') return { done: distance(ac, task.fix) <= FIX_TOL };
+  if (task.kind === 'arcing') {
+    if (Math.abs(dmeOf(ac) - task.dme) > ARC_TOL) return { done: false, swept: 0, last: null };
+    const r = radialOf(ac);
+    const turn = task.clockwise ? 1 : -1;
+    const swept = q.last == null ? 0 : Math.max(0, (q.swept || 0) + turn * angleDiff(r, q.last));
+    return { done: swept >= ARC_RADIALS, swept, last: r };
+  }
+  if (task.kind === 'holding') {
+    const near = distance(ac, task.fix) <= FIX_TOL;
+    const arrived = q.arrived != null ? q.arrived : (near ? ac.t : null);
+    const done = arrived != null && ac.t - arrived >= HOLD_MIN && near
+      && Math.abs(angleDiff(track, task.hold.inbound)) <= TRACK_TOL;
+    return { done, arrived };
+  }
+  return { done: false };
 }
 
 // How far out the map must reach to show the task.

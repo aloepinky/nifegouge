@@ -63,7 +63,7 @@ const CONTENT = {
     icon: 'hsi',
     blurb: 'Fly radial intercepts, point-to-point, arcs and holding on a T-6B HSI.',
     more: [
-      'The Instrument Navigation page puts you near the Corpus Christi VORTAC, on the sectional, with a clearance to fly: intercept a radial, proceed direct to a radial/DME fix, arc to a radial or enter a hold. Slew your heading, press play and turn at half or full standard rate on an HSI drawn from NATOPS, with a map above it to show where you really went. Hints add an eighths ruler for the pencil method, the pencil itself, and a 20° arc that holds the heading to the fix.',
+      'The Instrument Navigation page puts you near the Corpus Christi VORTAC, on the sectional, with a clearance to fly: intercept a radial, proceed direct to a radial/DME fix, fly an arc or enter a hold. Finish one and the next follows on from where you are; the Mixed tab draws from whichever of the four you tick. Slew your heading, press play and turn at half or full standard rate on an HSI drawn from NATOPS, with a map above it to show where you really went. Hints add an eighths ruler for the pencil method, the pencil itself, and a 20° arc that holds the heading to the fix.',
     ],
   },
   '/primary/systems': {

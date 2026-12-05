@@ -3,7 +3,8 @@ import { Link, useParams } from 'react-router-dom';
 import Hsi from './Hsi';
 import NavMap from './NavMap';
 import {
-  RATES, SRT, distance, extentOf, fmt3, groundTrack, heading360, hintArc, holdEntry, pencil, scenario, step,
+  KINDS, RATES, SRT, distance, extentOf, fmt3, groundTrack, heading360, hintArc, holdEntry, nextTask, pencil, progress,
+  scenario, step,
 } from './inavModel';
 
 // Instrument Navigation (/primary/inav/:tab): radial intercepts, point to point, arcing and
@@ -16,7 +17,9 @@ const TABS = [
   { id: 'point-to-point', kind: 'point', label: 'Point-to-Point' },
   { id: 'arcing', kind: 'arcing', label: 'Arcing' },
   { id: 'holding', kind: 'holding', label: 'Holding' },
+  { id: 'mixed', kind: 'mixed', label: 'Mixed' },
 ];
+const KIND_LABELS = { intercepts: 'Radial intercepts', point: 'Point to point', arcing: 'Arcing', holding: 'Holding' };
 
 const SPEEDS = [1, 2, 5, 10, 20, 50];
 const TAS = [120, 150, 180, 200, 230];
@@ -28,6 +31,7 @@ const DEFAULTS = {
   speed: 1, tas: 180, minD: 5, maxD: 20,
   wind: 'off', windFrom: 270, windKt: 15,
   chart: true, spider: false, showTrack: true, north: 'magnetic', showMap: true,
+  mix: { intercepts: true, point: true, arcing: true, holding: true },
 };
 
 // The hints there are on each tab; all start off with each new task.
@@ -53,6 +57,7 @@ function loadSettings() {
     // The first version stored wind as off/light/strong.
     if (!['off', 'set', 'random'].includes(saved.wind)) delete saved.wind;
     if (!SPEEDS.includes(saved.speed)) delete saved.speed;
+    if (!saved.mix || !KINDS.some((k) => saved.mix[k])) delete saved.mix;
     return { ...DEFAULTS, ...saved };
   } catch (e) {
     return { ...DEFAULTS };
@@ -74,13 +79,21 @@ const clock = (sec) => {
 
 const isField = (el) => /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(el.tagName);
 
+// The kinds of task a tab sets: its own, or on Mixed those ticked.
+const kindsFor = (kind, settings) => (kind === 'mixed' ? KINDS.filter((k) => settings.mix[k]) : [kind]);
+
+let taskSerial = 0;
+const dressed = (task, wind) => ({
+  ...task,
+  id: (taskSerial += 1),
+  extent: Math.ceil(extentOf(task) / 5) * 5,
+  randomWind: wind || { from: (Math.floor(Math.random() * 36) + 1) * 10, kt: 5 + Math.floor(Math.random() * 26) },
+});
+
+// A task from a fresh start.
 function newTask(kind, settings) {
-  const task = scenario(kind, settings);
-  return {
-    ...task,
-    extent: Math.ceil(extentOf(task) / 5) * 5,
-    randomWind: { from: (Math.floor(Math.random() * 36) + 1) * 10, kt: 5 + Math.floor(Math.random() * 26) },
-  };
+  const kinds = kindsFor(kind, settings);
+  return dressed(scenario(kinds[Math.floor(Math.random() * kinds.length)], settings));
 }
 
 // A typed number: what is typed while the box has focus, otherwise the value. `read` turns the
@@ -119,10 +132,11 @@ const readKnots = (t) => {
   return n >= 0 && n <= 99 ? n : null;
 };
 
-function Check({ label, checked, onChange, disabled, title }) {
+// `locked`: kept as it is (the last kind of task left ticked), unlike `disabled`, which reads off.
+function Check({ label, checked, onChange, disabled, locked, title }) {
   return (
     <label className={disabled ? 'inav-check inav-check--off' : 'inav-check'} title={title}>
-      <input type="checkbox" checked={checked && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={checked && !disabled} disabled={disabled || locked} onChange={(e) => onChange(e.target.checked)} />
       <span>{label}</span>
     </label>
   );
@@ -180,6 +194,7 @@ function Trainer({ active }) {
   const [track, setTrack] = useState(() => [{ x: task.start.x, y: task.start.y }]);
   const [watch, setWatch] = useState({ running: false, base: 0, acc: 0 });
   const [hintOn, setHintOn] = useState(NO_HINTS);
+  const [doneCount, setDoneCount] = useState(0);
   const headingBox = useRef(null);
   const courseBox = useRef(null);
   const bugBox = useRef(null);
@@ -193,6 +208,12 @@ function Trainer({ active }) {
   const live = useRef({});
   live.current.speed = settings.speed;
   live.current.wind = wind;
+  live.current.kinds = kindsFor(active.kind, settings);
+  live.current.opts = settings;
+  if (live.current.task !== task) {
+    live.current.task = task;
+    live.current.prog = null;
+  }
   if (!live.current.s) live.current.s = s;
   if (!live.current.track) live.current.track = track;
 
@@ -212,6 +233,7 @@ function Trainer({ active }) {
     const t = newTask(active.kind, settings);
     setTask(t);
     setHintOn(NO_HINTS);
+    setDoneCount(0);
     begin(t, settings.tas);
   }, [active.kind, settings, begin]);
 
@@ -232,8 +254,11 @@ function Trainer({ active }) {
       // In steps of a second at most, so the track keeps its curve at high speed.
       const n = Math.max(1, Math.ceil(dt));
       let grew = false;
-      for (let i = 0; i < n; i += 1) {
+      let done = false;
+      for (let i = 0; i < n && !done; i += 1) {
         v.s = step(v.s, dt / n, v.wind);
+        v.prog = progress(v.task, v.prog, v.s, groundTrack(v.s.hdg, v.s.tas, v.wind).track);
+        done = v.prog.done;
         if (v.s.t - (v.lastSample || 0) >= 1) {
           v.lastSample = v.s.t;
           if (!grew) {
@@ -245,6 +270,15 @@ function Trainer({ active }) {
       }
       if (grew) setTrack(v.track);
       setS(v.s);
+      if (done) {
+        // Done: the next task, flown on from here.
+        const next = dressed(nextTask(v.task, v.s, v.kinds, v.opts), v.task.randomWind);
+        v.task = next;
+        v.prog = null;
+        setTask(next);
+        setHintOn(NO_HINTS);
+        setDoneCount((c) => c + 1);
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -299,7 +333,7 @@ function Trainer({ active }) {
   if (task.fix) arcLo.current.lo = hintArc(arcLo.current.lo, pencil(s, task.fix).heading);
 
   const hasFix = !!task.fix;
-  const kinds = HINTS[active.kind];
+  const kinds = HINTS[task.kind];
   const hinted = (k) => kinds.includes(k) && !!hintOn[k];
   const hints = {
     ruler: hinted('ruler'),
@@ -338,8 +372,11 @@ function Trainer({ active }) {
       <div className="inav-page">
         <div className="inav-clearance">
           <div>
-            <span className="inav-clearance-label">Clearance</span>
-            <p className="inav-clearance-text">{task.clearance}</p>
+            <span className="inav-clearance-label">
+              Clearance
+              {doneCount > 0 && <span className="inav-done">{`✓ ${doneCount} done`}</span>}
+            </span>
+            <p key={task.id} className={doneCount > 0 ? 'inav-clearance-text inav-clearance-text--new' : 'inav-clearance-text'}>{task.clearance}</p>
           </div>
           <button type="button" className="inav-btn" onClick={fresh}>New task</button>
         </div>
@@ -428,8 +465,26 @@ function Trainer({ active }) {
             </div>
           </div>
 
-          {/* Right: speed, wind, map options, hints. */}
+          {/* Right: (on Mixed, the kinds of task), speed, wind, map options, hints. */}
           <aside className="inav-side inav-side--right">
+            {active.kind === 'mixed' && (
+              <section className="inav-side-group">
+                <h3 className="inav-side-title">Tasks</h3>
+                {KINDS.map((k) => {
+                  const last = settings.mix[k] && KINDS.filter((x) => settings.mix[x]).length === 1;
+                  return (
+                    <Check
+                      key={k}
+                      label={KIND_LABELS[k]}
+                      checked={!!settings.mix[k]}
+                      onChange={(v) => set({ mix: { ...settings.mix, [k]: v } })}
+                      locked={last}
+                      title={last ? 'At least one kind of task' : undefined}
+                    />
+                  );
+                })}
+              </section>
+            )}
             <section className="inav-side-group">
               <div className="inav-side-row">
                 <button type="button" className="inav-btn inav-btn--go" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>

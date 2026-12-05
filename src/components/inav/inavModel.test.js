@@ -1,6 +1,6 @@
 import {
   SRT, angleDiff, bearing, cdi, distance, dmeOf, extentOf, fmt3, groundTrack, heading360, hintArc,
-  holdEntry, holdPattern, norm360, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
+  holdEntry, holdPattern, nextTask, norm360, progress, pencil, pointOn, radialOf, scenario, step, turnRadius, KINDS, cardinal,
 } from './inavModel';
 
 const close = (a, b, eps = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(eps);
@@ -234,7 +234,105 @@ test('arcing: half off a fix on the arc, half off a radial', () => {
   expect(offRadial.length).toBeGreaterThan(20);
   offFix.forEach((t) => {
     close(dmeOf(t.fix), t.dme);
-    expect(t.clearance).toMatch(/^Proceed direct to the \d{3}\/\d+\. Arc /);
+    expect(t.clearance).toMatch(/^Proceed direct to the \d{3}\/\d+\. Arc (counter)?clockwise at \d+ DME\.$/);
   });
-  offRadial.forEach((t) => expect(t.clearance).toMatch(/^Track (in|out)bound on the \d{3} radial\. Arc /));
+  offRadial.forEach((t) => expect(t.clearance).toMatch(/^Track (in|out)bound on the \d{3} radial\. Arc (counter)?clockwise at \d+ DME\.$/));
+});
+
+describe('done', () => {
+  const at = (radial, dme, hdg = 0, t = 0) => ({ ...pointOn(radial, dme), hdg, t });
+  test('an intercept: within 2 radials and tracking the right way', () => {
+    const task = { kind: 'intercepts', radial: 90, inbound: true };
+    expect(progress(task, null, at(91.5, 10), 270).done).toBe(true);
+    expect(progress(task, null, at(93, 10), 270).done).toBe(false);
+    expect(progress(task, null, at(90, 10), 90).done).toBe(false); // outbound, wrong way
+    expect(progress({ ...task, inbound: false }, null, at(90, 10), 100).done).toBe(true);
+  });
+  test('a point to point: within half a mile of the fix', () => {
+    const task = { kind: 'point', fix: pointOn(45, 10) };
+    expect(progress(task, null, at(45, 10.4), 0).done).toBe(true);
+    expect(progress(task, null, at(45, 10.6), 0).done).toBe(false);
+  });
+  test('an arc: 10 radials on it, the way cleared, starting again if it is left', () => {
+    const task = { kind: 'arcing', dme: 10, clockwise: true };
+    let p = null;
+    for (let r = 100; r <= 109; r += 1) {
+      p = progress(task, p, at(r, 10.3), 0);
+    }
+    expect(p.done).toBe(false);
+    p = progress(task, p, at(110.5, 9.7), 0);
+    expect(p.done).toBe(true);
+    // Counterclockwise sweeps nothing on a clockwise arc.
+    p = null;
+    for (let r = 120; r >= 100; r -= 1) p = progress(task, p, at(r, 10), 0);
+    expect(p.done).toBe(false);
+    // Off the arc in the middle: begins again.
+    p = null;
+    for (let r = 100; r <= 106; r += 1) p = progress(task, p, at(r, 10), 0);
+    p = progress(task, p, at(107, 11), 0);
+    for (let r = 108; r <= 115; r += 1) p = progress(task, p, at(r, 10), 0);
+    expect(p.done).toBe(false);
+  });
+  test('a hold: back over the fix inbound after the entry', () => {
+    const fix = pointOn(0, 10);
+    const task = { kind: 'holding', fix, hold: { fix, inbound: 180, right: true } };
+    let p = progress(task, null, { ...fix, t: 100 }, 180);
+    expect(p.done).toBe(false);
+    p = progress(task, p, { ...fix, t: 200 }, 180);
+    expect(p.done).toBe(false);
+    p = progress(task, p, { ...fix, t: 260 }, 90);
+    expect(p.done).toBe(false);
+    p = progress(task, p, { ...fix, t: 260 }, 185);
+    expect(p.done).toBe(true);
+  });
+});
+
+describe('the next task', () => {
+  const rnd = seeded(31);
+  const ac = { ...pointOn(90, 12), hdg: 270, t: 0 };
+  test('flown on from where the aircraft is, only of the kinds asked', () => {
+    for (let i = 0; i < 50; i += 1) {
+      const t = nextTask({ kind: 'point' }, ac, ['point', 'holding'], { minD: 5, maxD: 15 }, rnd);
+      expect(['point', 'holding']).toContain(t.kind);
+      close(t.start.x, ac.x);
+      close(t.start.y, ac.y);
+    }
+  });
+  test('arc to radial: carry on round the arc to a radial ahead', () => {
+    const prev = { kind: 'arcing', dme: 12, clockwise: true };
+    for (let i = 0; i < 30; i += 1) {
+      const t = nextTask(prev, ac, ['intercepts'], {}, rnd);
+      expect(t.clearance).toMatch(/^Continue the arc clockwise and intercept the \d{3} radial (in|out)bound\.$/);
+      const ahead = norm360(t.radial - 90);
+      expect(ahead).toBeGreaterThanOrEqual(30);
+      expect(ahead).toBeLessThanOrEqual(90);
+    }
+  });
+  test('radial to arc: carry on along the radial to an arc ahead', () => {
+    const out = { kind: 'intercepts', radial: 90, inbound: false };
+    const inb = { kind: 'intercepts', radial: 90, inbound: true };
+    for (let i = 0; i < 30; i += 1) {
+      const a = nextTask(out, ac, ['arcing'], {}, rnd);
+      expect(a.dme).toBeGreaterThan(12);
+      expect(a.clearance).toMatch(/^Continue outbound on the 090 radial\. Arc /);
+      const b = nextTask(inb, ac, ['arcing'], {}, rnd);
+      expect(b.dme).toBeLessThan(12);
+      expect(b.dme).toBeGreaterThanOrEqual(4);
+    }
+  });
+  test('radial to hold: on the radial, ahead or at the VOR', () => {
+    const inb = { kind: 'intercepts', radial: 90, inbound: true };
+    for (let i = 0; i < 30; i += 1) {
+      const t = nextTask(inb, ac, ['holding'], {}, rnd);
+      expect(t.fixRadial).toBe(90);
+      expect(t.fixDme).toBeLessThan(12);
+    }
+  });
+  test('arc to hold: a point to point to the fix', () => {
+    const prev = { kind: 'arcing', dme: 12, clockwise: false };
+    for (let i = 0; i < 30; i += 1) {
+      const t = nextTask(prev, ac, ['holding'], { minD: 5, maxD: 15 }, rnd);
+      expect(t.clearance).toMatch(t.fixDme === 0 ? /^Hold .* of the VOR/ : /^Proceed direct to the \d{3}\/\d+ fix\. Hold /);
+    }
+  });
 });
