@@ -1079,10 +1079,10 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
 - `.inav-stage` has its own height (`100vh - 230px`, the window less what sits above it) so,
   as a size container, it can size the map and HSI from the window; without one Chrome reads
   `cqh` as 0. The page itself grows with the side columns (a fixed page height let the hints
-  run over the footer). Under 1000 px the control columns
-  sit side by side above the map and HSI, which take the width and the page scrolls. Under 700 px
-  (a phone, the user) one column: task bar, clearance, map, HSI, Play/Restart, clock, turn, the
-  three headings, then speed, wind, map and hints folded behind one button (the side columns
+  run over the footer). Three columns or one, nothing
+  between (the user: two columns read badly): under 900 px one column, at most 680 px wide:
+  task bar, clearance, map, HSI, Play/Restart, the turn on one row (L SRT, L ½, Level, R ½,
+  R SRT), the three headings, the clock, then speed, wind, map and hints folded behind one button (the side columns
   are `display: contents` there so their sections take `order`).
 - The HSI is an instrument face, dark in both themes; the menu is PSM's (`.inav-*`), never
   PFD-styled. Each tab mounts its own trainer (keyed). Settings: localStorage `inavSettings`.

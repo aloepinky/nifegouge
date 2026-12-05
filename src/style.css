@@ -13470,30 +13470,11 @@ button.epl-modal-close:hover {
   pointer-events: none;
 }
 
-/* Narrower: the two control columns side by side above the map and HSI, which take the width
-   and let the page scroll (a size container would not grow to hold them). */
-@media (max-width: 1000px) {
-  .inav-main {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .inav-stage {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    container-type: normal;
-    height: auto;
-  }
-
-  .inav-scope {
-    width: 100%;
-    max-width: 680px;
-  }
-}
-
-/* A phone: one column. The task bar and clearance, the map and HSI, Play, the clock, the turn,
-   the three headings, then every other option folded. The side columns give up their boxes
-   (display: contents) so their sections can be put in that order. */
-@media (max-width: 700px) {
+/* Below three columns' width, one column (a phone, or a narrow window): the task bar and
+   clearance, the map and HSI, Play, the turn on one row, the three headings, the clock, then
+   every other option folded. The side columns give up their boxes (display: contents) so their
+   sections can be put in that order. */
+@media (max-width: 900px) {
   .inav-page {
     padding: 8px 8px 12px;
   }
@@ -13503,6 +13484,9 @@ button.epl-modal-close:hover {
     flex-direction: column;
     align-items: stretch;
     gap: 10px;
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
   }
 
   .inav-side,
@@ -13529,8 +13513,18 @@ button.epl-modal-close:hover {
     font-size: 16px;
   }
 
+  .inav-stage {
+    container-type: normal;
+    height: auto;
+  }
+
+  .inav-scope {
+    width: 100%;
+    max-width: 680px;
+  }
+
   .inav-clock {
-    order: 3;
+    order: 5;
     flex-direction: row;
     justify-content: space-between;
   }
@@ -13540,16 +13534,38 @@ button.epl-modal-close:hover {
   }
 
   .inav-turn {
+    order: 3;
+    flex-direction: row;
+  }
+
+  .inav-turn-row {
+    display: contents;
+  }
+
+  /* One row, mirrored about Level: L SRT, L ½, Level, R ½, R SRT. */
+  .inav-turn-row:first-child > :first-child {
+    order: 2;
+  }
+
+  .inav-turn-row:first-child > :last-child {
+    order: 1;
+  }
+
+  .inav-turn-row:nth-child(2) > * {
+    order: 3;
+  }
+
+  .inav-turn-row:last-child > * {
     order: 4;
   }
 
   .inav-btn--turn {
-    padding: 12px 4px;
-    font-size: 16px;
+    padding: 12px 2px;
+    font-size: 15px;
   }
 
   .inav-headings {
-    order: 5;
+    order: 4;
     flex-direction: row;
     justify-content: space-between;
   }
