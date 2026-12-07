@@ -1074,6 +1074,8 @@ exactly, and the page steps at most a second at a time so the track keeps its cu
   with the radials; only the tiles under the map are fetched, at the least level giving about
   1.5 chart pixels a device pixel (`chartTiles`).
   The VORTAC is drawn as the chart prints it.
+- On a touch screen a finger inside the compass card turns it and one on the aircraft drags it,
+  both only while paused; anywhere else on the HSI or map it scrolls the page (the user).
 - Every map line is drawn twice, a white halo under a dark line (`Haloed`), so radials, rings,
   task lines and the track read over the chart's own linework.
 - `.inav-stage` has its own height (`100vh - 230px`, the window less what sits above it) so,

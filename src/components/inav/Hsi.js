@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { ARC_SPAN, DEG_PER_DOT, VOR, cdi, fmt3, heading360, norm360, radialOf, dmeOf, pencil } from './inavModel';
 
 // The PFD's horizontal situation indicator, drawn from the T-6B NATOPS: Figure 1-59 (Dial)
@@ -179,17 +179,28 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
     return Math.atan2(p.x - CX, CY - p.y) / RAD;
   };
   const down = (e) => {
-    // A finger on the card scrolls the page; the heading box slews there.
-    if (!onSlew || e.pointerType === 'touch') return;
+    if (!onSlew || !e.isPrimary) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { a0: angleAt(e), h0: hdg };
   };
   const move = (e) => {
-    if (!drag.current || !onSlew) return;
+    if (!drag.current || !onSlew || !e.isPrimary) return;
     const d = angleAt(e) - drag.current.a0;
     onSlew(norm360(drag.current.h0 - d));
   };
-  const up = () => { drag.current = null; };
+  const up = (e) => { if (e.isPrimary) drag.current = null; };
+
+  // A finger on the card turns it while it can be slewed; anywhere else on the HSI it scrolls the
+  // page. React's touch listeners are passive, and Safari may not read touch-action inside an svg.
+  const card = useRef(null);
+  const canSlew = !!onSlew;
+  useEffect(() => {
+    const el = card.current;
+    if (!el || !canSlew) return undefined;
+    const hold = (e) => e.preventDefault();
+    el.addEventListener('touchstart', hold, { passive: false });
+    return () => el.removeEventListener('touchstart', hold);
+  }, [canSlew]);
 
   return (
     <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="inav-hsi" role="img" aria-label={`HSI: heading ${hdgText}, course ${fmt3(course)}, ${to ? 'TO' : 'FROM'}, DME ${dme.toFixed(1)}`}>
@@ -268,6 +279,7 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
       <g transform={`translate(${CX} ${CY})`}>
         {FIXED}
         <g
+          ref={card}
           transform={`rotate(${-hdg})`}
           className={onSlew ? 'inav-hsi-card inav-hsi-card--slew' : 'inav-hsi-card'}
           onPointerDown={down}

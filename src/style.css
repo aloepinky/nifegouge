@@ -13450,6 +13450,7 @@ button.epl-modal-close:hover {
 }
 
 .inav-hsi-card--slew {
+  touch-action: none;
   cursor: grab;
 }
 
