@@ -13149,7 +13149,6 @@ button.epl-modal-close:hover {
   height: auto;
   border: 1px solid var(--line);
   border-radius: 8px;
-  touch-action: none;
 }
 
 .inav-map-bg {
@@ -13343,6 +13342,7 @@ button.epl-modal-close:hover {
 }
 
 .inav-map-plane--drag {
+  touch-action: none;
   cursor: grab;
 }
 
@@ -13416,7 +13416,6 @@ button.epl-modal-close:hover {
   width: 100%;
   height: auto;
   border-radius: 14px;
-  touch-action: none;
   user-select: none;
 }
 

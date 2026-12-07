@@ -179,7 +179,8 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
     return Math.atan2(p.x - CX, CY - p.y) / RAD;
   };
   const down = (e) => {
-    if (!onSlew) return;
+    // A finger on the card scrolls the page; the heading box slews there.
+    if (!onSlew || e.pointerType === 'touch') return;
     e.currentTarget.setPointerCapture(e.pointerId);
     drag.current = { a0: angleAt(e), h0: hdg };
   };

@@ -1,4 +1,4 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { VOR, dmeOf, holdPattern, pointOn } from './inavModel';
 import SECTIONAL_IMAGE from './sectionalImage';
 
@@ -251,6 +251,17 @@ const ENTRY_NAMES = { direct: 'Direct entry', parallel: 'Parallel entry', teardr
 export default function NavMap({ task, s, track, tas, spider, showTrack, chart, trueNorth, hints, entry, onMove }) {
   const svg = useRef(null);
   const dragging = useRef(false);
+  const plane = useRef(null);
+  // A finger on the map scrolls the page, except on the aircraft while it can be dragged. React's
+  // touch listeners are passive, and Safari may not read touch-action inside an svg.
+  const canDrag = !!onMove;
+  useEffect(() => {
+    const el = plane.current;
+    if (!el || !canDrag) return undefined;
+    const hold = (e) => e.preventDefault();
+    el.addEventListener('touchstart', hold, { passive: false });
+    return () => el.removeEventListener('touchstart', hold);
+  }, [canDrag]);
   const E = useMemo(() => {
     const base = task.extent;
     // Grow (in 5 NM steps) when the aircraft flies off the edge.
@@ -302,6 +313,7 @@ export default function NavMap({ task, s, track, tas, spider, showTrack, chart, 
       </g>
       <text x={vs * 1.9} y={-vs * 1.4} className="inav-map-ident" fontSize={E * 0.05} strokeWidth={E * 0.012}>{VOR.ident}</text>
       <g
+        ref={plane}
         transform={`rotate(${up}) translate(${s.x} ${-s.y}) rotate(${s.hdg}) scale(${ps})`}
         className={onMove ? 'inav-map-plane inav-map-plane--drag' : 'inav-map-plane'}
         onPointerDown={down}
