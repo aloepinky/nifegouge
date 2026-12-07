@@ -205,7 +205,7 @@ function Field({ label, value, onChange, width = 3 }) {
   return (
     <label className="inav-num">
       <span>{label}</span>
-      <input className="inav-num-input" inputMode="numeric" size={width} value={value} onChange={(e) => onChange(e.target.value)} />
+      <input className={`inav-num-input inav-num-input--${width}`} inputMode="numeric" size={width} value={value} onChange={(e) => onChange(e.target.value)} />
     </label>
   );
 }
@@ -304,7 +304,7 @@ function CustomTask({ onStart, onClose }) {
           </>
         )}
         <span className="inav-custom-go">
-          <button type="submit" className="inav-btn inav-btn--go">Fly it</button>
+          <button type="submit" className="inav-btn inav-btn--go">Fly</button>
           <button type="button" className="inav-btn" onClick={onClose}>Cancel</button>
         </span>
       </div>
@@ -636,9 +636,9 @@ export default function InstrumentNav() {
             </section>
             <div className={optionsOpen ? 'inav-options inav-options--open' : 'inav-options'}>
             <button type="button" className="inav-btn inav-options-toggle" aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
-              {optionsOpen ? 'Hide options' : 'Speed, wind, map and hints'}
+              {optionsOpen ? 'Hide options' : 'Wind, map and hints'}
             </button>
-            <section className="inav-side-group">
+            <section className="inav-side-group inav-speed">
               <label className="inav-field">
                 <span>Speed</span>
                 <select className="inav-select" value={settings.speed} onChange={(e) => set({ speed: Number(e.target.value) })}>

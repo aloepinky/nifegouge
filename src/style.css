@@ -13524,7 +13524,7 @@ button.epl-modal-close:hover {
   }
 
   .inav-clock {
-    order: 5;
+    order: 6;
     flex-direction: row;
     justify-content: space-between;
   }
@@ -13565,7 +13565,7 @@ button.epl-modal-close:hover {
   }
 
   .inav-headings {
-    order: 4;
+    order: 5;
     flex-direction: row;
     justify-content: space-between;
   }
@@ -13581,17 +13581,27 @@ button.epl-modal-close:hover {
     font-size: 20px;
   }
 
+  /* Speed and TAS stay out of the fold, on one row under Play. */
   .inav-options {
-    order: 6;
+    display: contents;
+  }
+
+  .inav-options > section.inav-speed {
+    display: flex;
+    order: 4;
+    flex-direction: row;
+    justify-content: space-between;
   }
 
   .inav-options-toggle {
+    order: 7;
     display: block;
     width: 100%;
     padding: 10px;
   }
 
   .inav-options > section {
+    order: 8;
     display: none;
   }
 
@@ -13601,5 +13611,25 @@ button.epl-modal-close:hover {
 
   .inav-clearance {
     flex-wrap: wrap;
+  }
+
+  .inav-custom .inav-num-input,
+  .inav-custom .inav-select {
+    font-size: 16px;
+  }
+
+  .inav-custom-sep {
+    width: 100%;
+    margin: 4px 0 0;
+  }
+
+  .inav-custom-go {
+    width: 100%;
+    margin: 4px 0 0;
+  }
+
+  .inav-custom-go .inav-btn {
+    flex: 1 1 0;
+    padding: 10px;
   }
 }

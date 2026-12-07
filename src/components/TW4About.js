@@ -61,7 +61,7 @@ const CONTENT = {
   },
   '/primary/inav': {
     icon: 'hsi',
-    blurb: 'Fly radial intercepts, point-to-point, arcs and holding on a T-6B HSI.',
+    blurb: 'Fly radial intercepts, point-to-points, arcs and holding on a T-6B HSI.',
     more: [
       'The Instrument Navigation page practices radial intercepts, point to points, arcs and holding off the Corpus Christi VORTAC. You can drill one task type at a time or mix a combination of them. Fly on just a HSI with half or full standard rate turns or add the sectional map to see your actual ground track. Turn on hints for the pencil method, lead points and holding entries and more when you need it.',
     ],
