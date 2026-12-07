@@ -1013,6 +1013,30 @@ with the same engine; after one on both engines any pattern, a two-engine one fl
 and no Full stop. Full stop (Navy Corpus) ends the flight, Depart Cabaniss leaves. Any other lap
 starts from its own start point: the aircraft jumps there.
 
+## T-44C BI Patterns
+
+`/t44c/bi` (`components/bi/`, since 2026-12-07, the user): the turn pattern, Oscar, Bravo, Charlie and
+Yankee flown on buttons: torque (50 ft-lbs), AOB (5°) and nose (½°), each with a **Next** that jumps to
+the pattern's next setting. Map above, PFD lower left, torquemeters, buttons and clock lower right.
+The aircraft goes where it is flown, over a faint line of the pattern flown right; nothing is graded.
+- `biModel.js` is pure and tested. It is tuned to the BI gouge's settings (sim instructors' numbers, the
+  nose attitudes partly estimates), not worked from aerodynamics; the correct line is flown on the same
+  model (`idealFlight`).
+- `Pfd.js` follows NATOPS Figs. 20.3-2 to 20.3-7 and the poster's colours: HSI in the 360 format,
+  decluttered only as far as the aircraft's can be. NATOPS lists no NONE for the NAV source, so no
+  source is VOR1 flagged red: course pointer, 315 until typed over (the
+  user), no deviation bar, scale or TO/FROM. The heading bug has only Next and Sync; the altitude
+  bug's Next is the next altitude the aircraft levels at, never one it passes through, and cycles as
+  each climb or descent is begun the right way. Beside the map is the side view (`BiProfile.js`).
+- The letters' circles on the map jump there (`marksOf`), five seconds before, the clock running at
+  the FTI's time. The map is to scale, so unlike the FTI's figure the Bravo's circles overlap. Dark in both themes. Its pitch scale is wider than the aircraft's.
+- **Random drift** (a checkbox): each press misses a little, afresh (`missOf`), and on a timer a control is
+  disturbed by an error that wavers and dies away (`driftOn`), ended by touching it. Only the instruments
+  show either; the panel reads what was aimed for, and ± goes to the next step from what is had. Next goes by the
+  pattern's clock (`settingTimes`, `offered`), never by the bank: corrections used to run it ahead.
+- The Yankee picks the engine out (100 ft-lbs, NATOPS's zero thrust at 1900 rpm) and has one button for
+  approach flaps and gear.
+
 ## Instrument Navigation
 
 `/primary/inav` (`components/inav/`, since 2026-12-04, the user): radial intercepts,

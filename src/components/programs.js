@@ -99,6 +99,7 @@ export const PROGRAM_TABS = {
     { to: '/t44c/briefs', label: 'Briefs/TOLD' },
     { to: '/t44c/practice', label: 'Practice Flight' },
     { to: '/t44c/pattern', label: 'Pattern Work' },
+    { to: '/t44c/bi', label: 'BI Patterns' },
   ],
   t54a: [
     { to: '/t54a/about', label: 'About' },

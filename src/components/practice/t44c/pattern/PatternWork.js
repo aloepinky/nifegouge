@@ -750,4 +750,4 @@ export default function PatternWork() {
 }
 
 // Shared with the Practice Flight's pattern (practice/t44c/PatternFlight.js).
-export { Comms, Gauges, PatternView, Procedures, frameOf, waveoffOpen };
+export { Comms, Gauges, PatternView, Procedures, T44C, frameOf, waveoffOpen };

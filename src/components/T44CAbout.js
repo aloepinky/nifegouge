@@ -60,6 +60,13 @@ const CONTENT = {
       'Pick the flap setting, single-engine pattern, the break, or one of the SSE Cases 1 to 5 with random prop and fire checks. Click any point on the pattern to target that section.',
     ],
   },
+  '/t44c/bi': {
+    icon: 'adi',
+    blurb: 'Fly the turn pattern, Oscar, Bravo, Charlie and Yankee patterns on a T-44C PFD.',
+    more: [
+      'Simulates a PFD to allow you to chair fly your scan and practice your BI patterns. Turn pattern, Oscar, Bravo, Charlie and Yankee patterns are built out with corresponding maps. Add random noise to practice making corrections.',
+    ],
+  },
 };
 
 function T44CAbout() {

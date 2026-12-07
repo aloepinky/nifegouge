@@ -13653,3 +13653,310 @@ button.epl-modal-close:hover {
     padding: 10px;
   }
 }
+
+/* ===================================================================
+   T-44C BI patterns (/t44c/bi, bi/). Buttons and the clock are the Instrument Navigation page's.
+   =================================================================== */
+.bi-page {
+  box-sizing: border-box;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 16px 16px;
+  color: var(--ink);
+}
+
+.bi-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.bi-bar-run {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.bi-map-box {
+  position: relative;
+  min-height: 38px;
+}
+
+.bi-views {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px;
+}
+
+.bi-views > :only-child {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 900px) {
+  .bi-views {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.bi-grid path {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+text.bi-grid,
+.bi-grid text {
+  fill: var(--ink-faint);
+  font-size: 12px;
+}
+
+.bi-now {
+  fill: #c62828;
+  stroke: #fff;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.bi-map-toggle {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+}
+
+.bi-map {
+  display: block;
+  width: 100%;
+  height: clamp(200px, 28vh, 380px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-sizing: border-box;
+}
+
+.bi-map-ideal,
+.bi-map-track {
+  fill: none;
+  stroke-linejoin: round;
+}
+
+.bi-map-ideal {
+  stroke: var(--line-strong);
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+
+.bi-map-track {
+  stroke: var(--ink-accent);
+  stroke-width: 2.5;
+}
+
+.bi-map-north path {
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 2;
+}
+
+.bi-map-north text {
+  fill: var(--ink-muted);
+  font-size: 14px;
+}
+
+.bi-cockpit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: stretch;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+/* As tall as the window leaves under the map, so the whole PFD is on screen with it, and never
+   shorter than the controls (the Yankee's, the tallest), which stretch to its height: the two end
+   level. */
+.bi-pfd {
+  display: block;
+  height: clamp(520px, calc(72vh - 152px), 760px);
+  aspect-ratio: 600 / 750;
+}
+
+.bi-pfd text,
+.bi-trq text {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.bi-pfd text:not([fill]),
+.bi-trq text {
+  fill: #ffffff;
+}
+
+.bi-pfd-s {
+  font-size: 14px;
+}
+
+.bi-pfd-m {
+  font-size: 18px;
+}
+
+.bi-pfd-l {
+  font-size: 23px;
+}
+
+.bi-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Height to spare goes to the panels' rows. */
+.bi-side .bi-panel {
+  flex: 1 1 auto;
+  justify-content: space-evenly;
+}
+
+.bi-side .bi-clock {
+  flex: 0 0 auto;
+  justify-content: center;
+}
+
+.bi-trqs {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+
+.bi-trq {
+  width: 42%;
+  max-width: 130px;
+}
+
+.bi-trq-n {
+  font-size: 15px;
+}
+
+.bi-trq-s {
+  font-size: 10px;
+}
+
+.bi-trq text.bi-trq-d {
+  fill: #b8e04a;
+  font-size: 20px;
+  font-family: Consolas, Menlo, monospace;
+}
+
+.bi-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 12px;
+}
+
+.bi-control {
+  display: grid;
+  grid-template-columns: 3.8em 1fr 4.6em 1fr 1.9fr;
+  align-items: center;
+  gap: 6px;
+}
+
+.bi-control-name {
+  font-weight: 700;
+}
+
+.bi-control-value {
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bi-btn {
+  min-width: 0;
+  padding: 6px 2px;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+
+.bi-set-toggle {
+  grid-column: 3;
+  justify-self: center;
+  padding: 1px 10px;
+  font-size: 12px;
+}
+
+.bi-hdg-value {
+  grid-column: 3;
+}
+
+.bi-course {
+  grid-column: 3;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.bi-clock {
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+}
+
+.bi-mark {
+  cursor: pointer;
+}
+
+.bi-mark circle {
+  fill: var(--surface);
+  stroke: var(--ink-accent);
+  stroke-width: 1.5;
+}
+
+.bi-mark text {
+  fill: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bi-mark:hover circle,
+.bi-mark:focus-visible circle {
+  stroke-width: 3;
+}
+
+.bi-mark:focus {
+  outline: none;
+}
+
+.bi-btn--next:disabled {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+@media (max-width: 760px) {
+  .bi-page {
+    padding: 8px 8px 12px;
+  }
+
+  .bi-cockpit {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .bi-pfd {
+    width: 100%;
+    height: auto;
+  }
+
+  .bi-bar-run {
+    margin-left: 0;
+  }
+
+  .bi-control {
+    grid-template-columns: 3.5em 1fr 4.2em 1fr 1.8fr;
+    font-size: 14px;
+  }
+}

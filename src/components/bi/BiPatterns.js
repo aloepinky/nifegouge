@@ -1,0 +1,329 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import BiMap from './BiMap';
+import BiProfile from './BiProfile';
+import Pfd from './Pfd';
+import Torquemeter from './Torquemeter';
+import { fmt3, heading360 } from '../inav/inavModel';
+import { BASE_ALT, LIMITS, NO_DRIFT, PATTERNS, begins, calm, clamp, driftOn, drifted, idealFlight, isSingle, marksOf, missOf, offered, profileOf, settingTimes, settingsOf, startOf, step, stepFrom, takenByHand, takes } from './biModel';
+
+// BI Patterns (/t44c/bi): the turn pattern, Oscar, Bravo, Charlie and Yankee flown on torque, AOB
+// and nose buttons. The aircraft goes where it is flown; nothing is graded.
+
+const SPEEDS = [1, 2, 5];
+// The engine simulated feathered in the Yankee: NATOPS's zero thrust torque at 1900 rpm.
+const ZERO_THRUST = 100;
+const DEFAULT = { pattern: 'oscar', firstTurn: 'left', dead: 'left', speed: 1, drift: true, showMap: true, showSet: false };
+const STORE = 'biSettings';
+
+function load() {
+  try {
+    const v = JSON.parse(localStorage.getItem(STORE) || '{}');
+    return {
+      pattern: PATTERNS.some((p) => p.id === v.pattern) ? v.pattern : DEFAULT.pattern,
+      firstTurn: v.firstTurn === 'right' ? 'right' : 'left',
+      dead: v.dead === 'right' ? 'right' : 'left',
+      speed: SPEEDS.includes(v.speed) ? v.speed : 1,
+      drift: v.drift !== false,
+      showMap: v.showMap !== false,
+      showSet: v.showSet === true,
+    };
+  } catch (e) {
+    return DEFAULT;
+  }
+}
+
+const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
+// Not buttons: the space bar pauses even just after a button was clicked, rather than pressing it
+// again. Enter still presses one.
+const isField = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== 'checkbox';
+
+const CONTROLS = [
+  { key: 'torque', label: 'Torque', down: '−50', up: '+50', show: (v) => `${v}#` },
+  { key: 'bank', label: 'AOB', down: 'L 5°', up: 'R 5°', show: (v) => (v === 0 ? '0°' : `${v < 0 ? 'L' : 'R'} ${Math.abs(v)}°`) },
+  { key: 'nose', label: 'Nose', down: '−½°', up: '+½°', show: (v) => (v === 0 ? '0°' : `${Math.abs(v)} ${v > 0 ? 'NH' : 'NL'}`) },
+];
+const FIRST = { torque: 1, bank: 1, nose: 1, hdg: 1, alt: 1 };
+
+function Choice({ label, value, options, onChange }) {
+  return (
+    <div className="inav-mode" role="radiogroup" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={v} type="button" role="radio" aria-checked={value === v} className="inav-mode-btn" onClick={() => onChange(v)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+// The course: typed, no buttons (the user).
+function CourseBox({ value, onSet }) {
+  const [text, setText] = useState(null);
+  const commit = () => {
+    const n = parseInt(text, 10);
+    setText(null);
+    if (n >= 0 && n <= 360) onSet(heading360(n));
+  };
+  return (
+    <input
+      className="inav-num-input bi-course"
+      aria-label="Course"
+      inputMode="numeric"
+      value={text == null ? fmt3(value) : text}
+      onFocus={(e) => { setText(fmt3(value)); e.target.select(); }}
+      onChange={(e) => setText(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
+    />
+  );
+}
+
+// What the buttons are set to at a pattern's start.
+const startSet = (s) => ({ torque: s.torque, bank: s.bank, nose: s.nose, config: false });
+
+export default function BiPatterns() {
+  const [opt, setOpt] = useState(load);
+  useEffect(() => {
+    try { localStorage.setItem(STORE, JSON.stringify(opt)); } catch (e) { /* private mode */ }
+  }, [opt]);
+  const single = isSingle(opt.pattern);
+
+  const [s, setS] = useState(() => startOf(opt.pattern));
+  const [set, setSet] = useState(() => startSet(s));
+  // What was aimed for, which is what the panel reads. `set` is what the press came to.
+  const [aim, setAim] = useState(set);
+  const [next, setNext] = useState(FIRST);
+  const [track, setTrack] = useState(() => [{ x: 0, y: 0, t: 0, alt: BASE_ALT }]);
+  const [hdgBug, setHdgBug] = useState(360);
+  const [altBug, setAltBug] = useState(BASE_ALT);
+  const [course, setCourse] = useState(315);
+  const [playing, setPlaying] = useState(false);
+
+  const flight = useMemo(() => idealFlight(opt.pattern, opt.firstTurn), [opt.pattern, opt.firstTurn]);
+  const marks = useMemo(() => marksOf(opt.pattern, opt.firstTurn, flight), [opt.pattern, opt.firstTurn, flight]);
+  const profile = useMemo(() => profileOf(opt.pattern, flight), [opt.pattern, flight]);
+  const list = useMemo(() => settingsOf(opt.pattern, opt.firstTurn), [opt.pattern, opt.firstTurn]);
+
+  // Sim time to the pattern's clock, which a jump to a letter sets to the published time.
+  const [shift, setShift] = useState(0);
+  const live = useRef({ s, track, drift: NO_DRIFT, shift: 0 });
+
+  // `next` is the place after the last setting taken; `due` what Next offers.
+  const times = useMemo(() => settingTimes(opt.pattern, opt.firstTurn, flight), [opt.pattern, opt.firstTurn, flight]);
+  const now = s.t + shift;
+  const due = Object.fromEntries(Object.keys(next).map((k) => [k, offered(times[k], next[k], now)]));
+  const take = (key) => setNext((old) => ({ ...old, [key]: due[key] + 1 }));
+  const byHand = (key, value) => {
+    const i = due[key];
+    if (i < list[key].length && takenByHand(key, list[key][i], value, times[key], i, now)) take(key);
+  };
+  const click = (key) => { if (takes(key, times[key], due[key], now)) take(key); };
+  // Climbing or descending on purpose, more than drift makes, when that is what is due.
+  const begun = begins(Math.abs(s.vs) > 300 ? Math.sign(s.vs) : 0, times, due.alt, now);
+  useEffect(() => {
+    if (begun) setNext((old) => ({ ...old, alt: due.alt + 1 }));
+  }, [begun, due.alt]);
+
+  live.current.set = set;
+  live.current.speed = opt.speed;
+  live.current.single = single;
+  live.current.drifting = opt.drift;
+
+  // To a letter of the pattern, flying on if it was flying.
+  const jumpTo = (to) => {
+    live.current.s = to.s;
+    live.current.drift = NO_DRIFT;
+    live.current.shift = to.clock - to.s.t;
+    setShift(live.current.shift);
+    live.current.track = [{ x: to.s.x, y: to.s.y, t: to.clock, alt: to.s.alt }];
+    live.current.sampled = to.s.t;
+    setS(to.s);
+    setSet(to.set);
+    setAim(to.set);
+    setNext(to.next);
+    setHdgBug(to.hdgBug);
+    setAltBug(to.altBug);
+    setTrack(live.current.track);
+  };
+
+  const restart = useCallback((pattern) => {
+    const s0 = startOf(pattern);
+    live.current.s = s0;
+    live.current.drift = NO_DRIFT;
+    live.current.shift = 0;
+    setShift(0);
+    live.current.track = [{ x: 0, y: 0, t: 0, alt: s0.alt }];
+    live.current.sampled = 0;
+    setS(s0);
+    setSet(startSet(s0));
+    setAim(startSet(s0));
+    setNext(FIRST);
+    setHdgBug(360);
+    setAltBug(BASE_ALT);
+    setTrack(live.current.track);
+    setPlaying(false);
+  }, []);
+
+  const choose = (patch) => {
+    const o = { ...opt, ...patch };
+    setOpt(o);
+    restart(o.pattern);
+  };
+
+  useEffect(() => {
+    if (!playing) return undefined;
+    let raf;
+    let last = performance.now();
+    const tick = (now) => {
+      const v = live.current;
+      const dt = (Math.min(250, now - last) / 1000) * v.speed;
+      v.drift = v.drifting ? driftOn(v.drift, dt) : NO_DRIFT;
+      v.s = step(v.s, drifted(v.set, v.drift), dt, v.single);
+      last = now;
+      if (v.s.t - (v.sampled || 0) >= 1) {
+        v.sampled = v.s.t;
+        v.track = [...v.track, { x: v.s.x, y: v.s.y, t: v.s.t + v.shift, alt: v.s.alt }];
+        setTrack(v.track);
+      }
+      setS(v.s);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [playing]);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== ' ' || e.altKey || e.ctrlKey || e.metaKey || isField(e.target)) return;
+      e.preventDefault();
+      setPlaying((p) => !p);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const has = (key) => live.current.set[key] + live.current.drift.off[key];
+  const press = (key, want) => {
+    const v = live.current;
+    const to = clamp(want, LIMITS[key]);
+    const got = opt.drift ? clamp(to + missOf(key, to - has(key)), LIMITS[key]) : to;
+    v.drift = calm(v.drift, key);
+    v.set = { ...v.set, [key]: got };
+    setSet(v.set);
+    setAim((old) => ({ ...old, [key]: to }));
+    return to;
+  };
+  const nudge = (key, way) => byHand(key, press(key, stepFrom(key, has(key), way)));
+  const jump = (key) => {
+    press(key, list[key][due[key]]);
+    click(key);
+  };
+  const drift = (on) => {
+    setOpt({ ...opt, drift: on });
+    if (!on) setSet((old) => ({ ...old, torque: aim.torque, bank: aim.bank, nose: aim.nose }));
+  };
+
+  const nextHdg = list.hdg[due.hdg];
+  const nextAlt = list.alt[due.alt];
+  const setAlt = (by) => {
+    const to = clamp(altBug + by, LIMITS.alt);
+    setAltBug(to);
+    byHand('alt', to);
+  };
+
+  const torqueOf = (side) => (single && opt.dead === side ? ZERO_THRUST : s.torque);
+
+  return (
+    <div className="bi-page">
+      <div className="bi-bar">
+        <Choice label="Pattern" value={opt.pattern} options={PATTERNS.map((p) => [p.id, p.label])} onChange={(v) => choose({ pattern: v })} />
+        {opt.pattern === 'turn' && <Choice label="First turn" value={opt.firstTurn} options={[['left', 'Left first'], ['right', 'Right first']]} onChange={(v) => choose({ firstTurn: v })} />}
+        {single && <Choice label="Engine out" value={opt.dead} options={[['left', 'Left engine out'], ['right', 'Right engine out']]} onChange={(v) => choose({ dead: v })} />}
+        <span className="bi-bar-run">
+          <label className="inav-check">
+            <input type="checkbox" checked={opt.drift} onChange={(e) => drift(e.target.checked)} />
+            Random drift
+          </label>
+          <button type="button" className="inav-btn inav-btn--go" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
+          <button type="button" className="inav-btn" onClick={() => restart(opt.pattern)}>Restart</button>
+          <select className="inav-select" aria-label="Speed" value={opt.speed} onChange={(e) => setOpt({ ...opt, speed: Number(e.target.value) })}>
+            {SPEEDS.map((x) => <option key={x} value={x}>{x}×</option>)}
+          </select>
+        </span>
+      </div>
+
+      <div className="bi-map-box">
+        {opt.showMap && (
+          <div className="bi-views">
+            <BiMap ideal={flight.points} marks={marks} track={track} s={s} onJump={jumpTo} />
+            {/* Not for the level patterns, the turn pattern and the Bravo. */}
+            {profile.line.some((p) => p.alt !== BASE_ALT) && <BiProfile profile={profile} marks={marks} track={track} now={{ t: s.t + shift, alt: s.alt }} onJump={jumpTo} />}
+          </div>
+        )}
+        <button type="button" className="inav-btn inav-btn--small bi-map-toggle" onClick={() => setOpt({ ...opt, showMap: !opt.showMap })}>
+          {opt.showMap ? 'Hide map' : 'Show map'}
+        </button>
+      </div>
+
+      <div className="bi-cockpit">
+        <Pfd s={s} et={now} hdgBug={hdgBug} course={course} iasBug={single ? 120 : 150} altBug={altBug} />
+        <div className="bi-side">
+          <div className="bi-trqs">
+            <Torquemeter value={torqueOf('left')} label="Left" />
+            <Torquemeter value={torqueOf('right')} label="Right" />
+          </div>
+          <section className="bi-panel">
+            {CONTROLS.map((c) => {
+              const to = list[c.key][due[c.key]];
+              return (
+                <div key={c.key} className="bi-control" role="group" aria-label={c.label}>
+                  <span className="bi-control-name">{c.label}</span>
+                  <button type="button" className="inav-btn bi-btn" onClick={() => nudge(c.key, -1)}>{c.down}</button>
+                  <span className="bi-control-value">{opt.showSet ? c.show(aim[c.key]) : '–'}</span>
+                  <button type="button" className="inav-btn bi-btn" onClick={() => nudge(c.key, 1)}>{c.up}</button>
+                  <button type="button" className="inav-btn inav-btn--go bi-btn bi-btn--next" disabled={to == null} onClick={() => jump(c.key)}>
+                    {to == null ? 'Done' : `Next: ${c.show(to)}`}
+                  </button>
+                </div>
+              );
+            })}
+            <div className="bi-control">
+              <button type="button" className="inav-btn bi-set-toggle" aria-label={opt.showSet ? 'Hide the settings' : 'Show the settings'} onClick={() => setOpt({ ...opt, showSet: !opt.showSet })}>
+                {opt.showSet ? 'Hide' : 'Show'}
+              </button>
+            </div>
+            {single && (
+              <button type="button" className="inav-btn bi-btn" aria-pressed={set.config} onClick={() => setSet((old) => ({ ...old, config: !old.config }))}>
+                {set.config ? 'Gear up, flaps up' : 'Flaps approach, gear down'}
+              </button>
+            )}
+          </section>
+          <section className="bi-panel bi-clock">
+            <span className="inav-clock-time" aria-label="Stopwatch">{clock(now)}</span>
+          </section>
+          <section className="bi-panel">
+            <div className="bi-control" role="group" aria-label="Altitude bug">
+              <span className="bi-control-name">ALT</span>
+              <button type="button" className="inav-btn bi-btn" onClick={() => setAlt(-500)}>−500</button>
+              <span className="bi-control-value">{altBug}</span>
+              <button type="button" className="inav-btn bi-btn" onClick={() => setAlt(500)}>+500</button>
+              <button type="button" className="inav-btn inav-btn--go bi-btn bi-btn--next" disabled={nextAlt == null || nextAlt === altBug} onClick={() => { setAltBug(nextAlt); click('alt'); }}>
+                {nextAlt == null ? 'Done' : `Next: ${nextAlt}`}
+              </button>
+            </div>
+            <div className="bi-control" role="group" aria-label="Heading bug">
+              <span className="bi-control-name">HDG</span>
+              <span className="bi-control-value bi-hdg-value">{fmt3(hdgBug)}</span>
+              <button type="button" className="inav-btn bi-btn" onClick={() => setHdgBug(heading360(s.hdg))}>Sync</button>
+              <button type="button" className="inav-btn inav-btn--go bi-btn bi-btn--next" disabled={nextHdg == null || nextHdg === hdgBug} onClick={() => { setHdgBug(nextHdg); click('hdg'); }}>
+                {nextHdg == null ? 'Done' : `Next: ${fmt3(nextHdg)}`}
+              </button>
+            </div>
+            <label className="bi-control">
+              <span className="bi-control-name">CRS</span>
+              <CourseBox value={course} onSet={setCourse} />
+            </label>
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

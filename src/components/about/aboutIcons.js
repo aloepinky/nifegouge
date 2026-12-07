@@ -27,6 +27,8 @@ const PATHS = {
       <path d="M8.5 18.5h7" strokeWidth="2.6" />
     </>
   ),
+  // An attitude indicator: the horizon, the aircraft's chevron, the roll index.
+  adi: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3v2.6M7 16l5-4 5 4" /></>,
   docs: <><path d="M3 7h6l2 2h10v10H3Z" /><path d="M3 7V5h6l2 2" /></>,
   questions: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.2 2.4c-.6.2-.7.7-.7 1.3M12 17h.01" /></>,
   // An HSI: the lubber line at 12 o'clock between the two heads, the course pointer's head at 10
