@@ -13293,6 +13293,20 @@ button.epl-modal-close:hover {
   right: 6px;
 }
 
+/* What can be dragged, in the corner of the map and the HSI, shown only while paused. */
+.inav-map-tip {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-style: italic;
+  pointer-events: none;
+}
+
 .inav-line--track {
   stroke: #d1006f;
   stroke-width: 3;
@@ -13439,6 +13453,12 @@ button.epl-modal-close:hover {
 
 .inav-hsi-hdg {
   font-size: 30px;
+}
+
+.inav-hsi .inav-hsi-tip {
+  font-size: 15px;
+  font-style: italic;
+  font-weight: 400;
 }
 
 .inav-hsi-q {

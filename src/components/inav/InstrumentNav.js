@@ -606,6 +606,7 @@ export default function InstrumentNav() {
                     onMove={playing ? null : (p) => slew({ x: p.x, y: p.y })}
                   />
                 )}
+                {settings.showMap && !playing && <span className="inav-map-tip">Drag T-6 to reposition</span>}
                 <button type="button" className="inav-btn inav-btn--small inav-map-toggle" onClick={() => set({ showMap: !settings.showMap })}>
                   {settings.showMap ? 'Hide map' : 'Show map'}
                 </button>

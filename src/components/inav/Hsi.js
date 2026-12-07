@@ -206,6 +206,8 @@ export default function Hsi({ s, course, bug, gs, track, wind, hints, task, arcL
     <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="inav-hsi" role="img" aria-label={`HSI: heading ${hdgText}, course ${fmt3(course)}, ${to ? 'TO' : 'FROM'}, DME ${dme.toFixed(1)}`}>
       <rect x={0} y={0} width={W} height={H} rx={14} fill="#000" />
 
+      {onSlew && <text x={14} y={20} className="inav-hsi-tip">Rotate card to change heading</text>}
+
       {/* Top line: TAS, the heading readout with its caret, GS; the wind under TAS. */}
       <text x={232} y={44} textAnchor="end" className="inav-hsi-t">TAS: {Math.round(s.tas)}</text>
       <Pick onPick={onPick.heading} label="Set the heading">
