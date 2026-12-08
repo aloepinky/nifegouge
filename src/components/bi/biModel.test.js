@@ -1,4 +1,4 @@
-import { BASE_ALT, DRIFT, NO_DRIFT, PATTERNS, begins, calm, driftOn, drifted, idealFlight, isSingle, missOf, offered, settingTimes, turnOn, NO_TURN, stepFrom, takenByHand, takes, legsOf, marksOf, profileOf, setOf, settingsOf, startOf, step, turnRate } from './biModel';
+import { BASE_ALT, DRIFT, NO_DRIFT, PATTERNS, WORST, calm, driftOn, drifted, idealFlight, isSingle, missOf, nextLevel, offered, settingTimes, turnOn, NO_TURN, tuneFrom, stepFrom, takenByHand, takes, legsOf, marksOf, profileOf, setOf, settingsOf, startOf, step, turnRate } from './biModel';
 
 // Flown a minute at a setting from its own airspeed.
 const hold = (set, single) => step({ ...startOf(single ? 'yankee' : 'oscar'), ...set, config: set.config ? 1 : 0 }, set, 60, single);
@@ -111,8 +111,6 @@ describe('Next goes by the clock', () => {
 
   test('the Charlie\'s settings are due at its published times', () => {
     expect(times.bank.map(Math.round)).toEqual([0, 60, 150, 270, 300, 420, 540, 630, 750, 900]);
-    expect(times.alt.map(Math.round)).toEqual([0, 60, expect.any(Number), 630]);
-    expect(Math.abs(times.alt[2] - 300)).toBeLessThan(5);
   });
 
   test('touching no Next at all, each still offers what is due', () => {
@@ -156,17 +154,23 @@ describe('Next goes by the clock', () => {
     expect([shows('torque', 790), shows('bank', 790), shows('nose', 790)]).toEqual([370, 25, -1]);
   });
 
-  test('a climb begun when due takes its altitude', () => {
-    expect(begins(1, times, 1, 58)).toBe(true);
-    expect(begins(-1, times, 1, 58)).toBe(false);
-    expect(begins(1, times, 1, 20)).toBe(false);
+  test('the altitude is the next level on the chart', () => {
+    const alts = (id, clocks) => {
+      const { alt } = settingTimes(id, 'left', idealFlight(id));
+      return clocks.map((t) => settingsOf(id).alt[nextLevel(alt, t)]);
+    };
+    // Level, climbing, level, descending, climbing, level, climbing, descending, finished.
+    expect(alts('charlie', [30, 100, 200, 350, 450, 600, 700, 800, 910])).toEqual([6000, 6000, 6000, 6000, 6000, 5000, 5000, 5000, undefined]);
+    expect(alts('oscar', [30, 100, 200, 300, 370])).toEqual([6000, 6000, 5000, 5000, undefined]);
+    expect(alts('yankee', [30, 200, 310])).toEqual([3500, 3500, undefined]);
+    expect(alts('bravo', [0, 100])).toEqual([undefined, undefined]);
   });
 
   test.each(PATTERNS.map((p) => p.id))('%s: flown on Next alone, every letter offers its own settings', (id) => {
     const f = idealFlight(id);
     const t = settingTimes(id, 'left', f);
     marksOf(id, 'left', f).forEach(({ jump }) => {
-      ['torque', 'bank', 'nose', 'hdg', 'alt'].forEach((k) => expect(offered(t[k], jump.next[k], jump.clock)).toBe(jump.next[k]));
+      ['torque', 'bank', 'nose', 'hdg'].forEach((k) => expect(offered(t[k], jump.next[k], jump.clock)).toBe(jump.next[k]));
     });
   });
 });
@@ -261,5 +265,31 @@ describe('the turn pattern goes by the turning', () => {
   });
   test('begun the wrong way, turned back', () => {
     expect(run([[-30, 4], [30, 20]])).toEqual(['1 left', '1 right']);
+  });
+});
+
+describe('the drift settings', () => {
+  const after = (tune, sec) => {
+    let d = NO_DRIFT;
+    for (let i = 0; i < sec * 10; i += 1) d = driftOn(d, 0.1, () => 0.9, tune);
+    return d;
+  };
+  const only = (nose) => tuneFrom({ nose, torque: { most: 0, max: 0 }, bank: { most: 0, max: 0 } });
+  test('creep leaves the nose off what was set until it is touched', () => {
+    const d = after(only({ max: 0, creep: 1 }), 10);
+    expect(Math.abs(d.off.nose)).toBeGreaterThan(0.5);
+    expect(Math.abs(d.off.nose)).toBeLessThanOrEqual(1.01);
+    expect(d.off.bank).toBeCloseTo(0);
+    expect(calm(d, 'nose').off.nose).toBe(0);
+    expect(Math.abs(driftOn(calm(d, 'nose'), 0.1, () => 0.9, only({ max: 0, creep: 1 })).off.nose)).toBeLessThan(0.02);
+    expect(Math.abs(after(only({ max: 0, creep: 2 }), 300).off.nose)).toBeLessThanOrEqual(3);
+  });
+  test('each at nothing is nothing, and a bad saved one is the default', () => {
+    expect(missOf('nose', 3, () => 1, only({ most: 0 }))).toBe(0);
+    expect(after(only({ max: 0 }), 60).off.nose).toBeCloseTo(0);
+    expect(tuneFrom({ nose: { max: 99, wait: 'x' } })).toEqual(tuneFrom(null));
+    expect(tuneFrom(WORST)).toEqual(WORST);
+    expect(WORST.nose).toEqual({ most: 2.1, max: 2, wait: 1, creep: 2 });
+    expect(missOf('nose', 9, () => 1)).toBeCloseTo(DRIFT.nose.most);
   });
 });

@@ -105,7 +105,31 @@ export const DRIFT = {
   nose: { step: 0.5, miss: 0.04, per: 0.2, most: 0.7, on: 0.3, max: 0.4, wait: 5, last: 6 },
 };
 const NO_ERROR = { torque: 0, bank: 0, nose: 0 };
-export const NO_DRIFT = { off: NO_ERROR, gusts: {}, wait: { torque: 10, bank: 5, nose: 8 } };
+export const NO_DRIFT = { off: NO_ERROR, gusts: {}, wait: { torque: 10, bank: 5, nose: 8 }, creep: {} };
+
+// What the student may change of it: the most a press misses by, the most a disturbance is, the
+// least time between two, and the creep, units in ten seconds: the control wandering off what was
+// set and staying off until it is touched. Each is [least, most, step, default].
+export const TUNING = {
+  torque: { most: [0, 120, 10, 40], max: [0, 200, 10, 50], wait: [1, 20, 1, 10], creep: [0, 100, 5, 0] },
+  bank: { most: [0, 9, 0.5, 3], max: [0, 5, 0.25, 1.25], wait: [1, 20, 1, 5], creep: [0, 10, 0.5, 0] },
+  nose: { most: [0, 2.1, 0.1, 0.7], max: [0, 2, 0.1, 0.4], wait: [1, 20, 1, 5], creep: [0, 2, 0.1, 0] },
+};
+const CREPT = { torque: 200, bank: 15, nose: 3 }; // and no farther
+// Anything missing or out of range takes the default.
+export const tuneFrom = (saved) => Object.fromEntries(Object.entries(TUNING).map(([k, all]) => [
+  k,
+  Object.fromEntries(Object.entries(all).map(([name, [lo, hi, , usual]]) => {
+    const v = saved && saved[k] && saved[k][name];
+    return [name, typeof v === 'number' && v >= lo && v <= hi ? v : usual];
+  })),
+]));
+const USUAL = tuneFrom(null);
+// Everything at its worst: all at the most, the wait at the least.
+export const WORST = Object.fromEntries(Object.entries(TUNING).map(([k, all]) => [
+  k,
+  Object.fromEntries(Object.entries(all).map(([name, [lo, hi]]) => [name, name === 'wait' ? lo : hi])),
+]));
 
 // What a press of a plus or minus button aims for: the next even step from what the aircraft
 // really has, so 870 goes up to 900. One it is already all but on is passed over.
@@ -116,17 +140,19 @@ export function stepFrom(k, value, way) {
 }
 
 // How far a change misses.
-export function missOf(k, change, random = Math.random) {
+export function missOf(k, change, random = Math.random, tune = USUAL) {
   const { miss, per, most } = DRIFT[k];
-  return (random() * 2 - 1) * Math.min(most, miss + per * Math.abs(change));
+  return (tune[k].most / most) * (random() * 2 - 1) * Math.min(most, miss + per * Math.abs(change));
 }
 
 // A control touched: whatever was disturbing it is over.
-export const calm = (d, k) => {
+export const calm = (d, k, tune = USUAL) => {
   const gusts = { ...d.gusts };
   delete gusts[k];
-  const wait = d.gusts[k] ? { ...d.wait, [k]: DRIFT[k].wait * (1 + Math.random()) } : d.wait;
-  return { gusts, wait, off: { ...d.off, [k]: 0 } };
+  const wait = d.gusts[k] ? { ...d.wait, [k]: tune[k].wait * (1 + Math.random()) } : d.wait;
+  const creep = { ...d.creep };
+  delete creep[k];
+  return { gusts, wait, creep, off: { ...d.off, [k]: 0 } };
 };
 
 const TURN = 2 * Math.PI;
@@ -136,18 +162,20 @@ const waver = ({ t, last, size, a, b }) => {
 };
 
 // Each control waits its time, is disturbed, and waits again.
-export function driftOn(d, dt, random = Math.random) {
+export function driftOn(d, dt, random = Math.random, tune = USUAL) {
   const gusts = {};
+  const creep = {};
   const wait = { ...d.wait };
   const off = { ...NO_ERROR };
   Object.keys(DRIFT).forEach((k) => {
-    const { max, wait: w, last } = DRIFT[k];
+    const { last } = DRIFT[k];
+    const { max, wait: w, creep: rate } = tune[k];
     if (d.gusts[k]) {
       const g = { ...d.gusts[k], t: d.gusts[k].t + dt };
       if (g.t < g.last) gusts[k] = g;
       else wait[k] = w * (1 + random());
     } else {
-      wait[k] -= dt;
+      wait[k] = Math.min(wait[k], 2 * w) - dt;
       if (wait[k] <= 0) {
         const size = max * (0.5 + random() / 2) * (random() < 0.5 ? -1 : 1);
         gusts[k] = { t: 0, last: last * (1 + random()), size, a: random(), b: random() };
@@ -155,8 +183,15 @@ export function driftOn(d, dt, random = Math.random) {
       }
     }
     if (gusts[k]) off[k] = waver(gusts[k]);
+    if (rate > 0) {
+      // Off one way at its own pace for a while, then perhaps the other.
+      let c = d.creep[k] || { at: 0, left: 0 };
+      if (c.left <= 0) c = { at: c.at, left: 6 + 10 * random(), pace: (0.5 + random() / 2) * (random() < 0.5 ? -1 : 1) };
+      creep[k] = { ...c, left: c.left - dt, at: clamp(c.at + (c.pace * rate * dt) / 10, [-CREPT[k], CREPT[k]]) };
+      off[k] += creep[k].at;
+    }
   });
-  return { off, gusts, wait };
+  return { off, gusts, wait, creep };
 }
 
 export const drifted = (set, { off }) => ({
@@ -228,11 +263,11 @@ const headingsOf = (legs) => {
 
 // The altitudes to bug, in order: where the next climb or descent levels off, so the Charlie's
 // 5,000 at e and 7,000 at h, passed through, never are. Each is the leg that starts toward it,
-// which way, and how far from base. The Charlie levels at 6,000 twice.
+// the time it is level there, and how far from base. The Charlie levels at 6,000 twice.
 const LEVEL_OFFS = {
-  oscar: [[1, 1, 1000], [3, -1, 0]],
-  charlie: [[1, 1, 1000], [7, -1, 1000], [10, 1, 0]],
-  yankee: [[2, -1, -1500]],
+  oscar: [[1, 180, 1000], [3, 360, 0]],
+  charlie: [[1, 150, 1000], [7, 540, 1000], [10, 900, 0]],
+  yankee: [[2, 300, -1500]],
 };
 const levelOffs = (id) => [[0, 0, 0], ...(LEVEL_OFFS[id] || [])];
 
@@ -346,8 +381,7 @@ export function settingTimes(id, firstTurn, flight) {
     // A heading is due at the rollout onto it, so it is on offer through the turn.
     hdg: heads.map((h, i) => [h, i]).filter(([h, i]) => i === 0 || h !== heads[i - 1])
       .map(([, i]) => (i === 0 ? 0 : time[legs.findIndex((l, j) => j > i && l.bank !== legs[i].bank)])),
-    alt: levelOffs(id).map(([leg]) => time[leg]),
-    climb: levelOffs(id).map(([, way]) => way),
+    alt: levelOffs(id).map(([, sec]) => sec),
   };
 }
 
@@ -373,8 +407,12 @@ export function takenByHand(k, want, value, times, i, clock) {
   if (clock < times[i] - Math.min(NEAR, early(times, i))) return false;
   return k === 'bank' && want !== 0 ? Math.sign(value) === Math.sign(want) && Math.abs(value) >= 20 : value === want;
 }
-// Whether a climb (1) or descent (-1) is the one due, begun.
-export const begins = (way, times, i, clock) => way !== 0 && way === times.climb[i] && clock >= times.alt[i] - NEAR;
+// The altitude on offer: the next level on the chart, by the clock and nothing else. Once it is time
+// to be level at one, it is the one after.
+export function nextLevel(times, clock) {
+  const i = times.findIndex((t) => t > clock);
+  return i < 0 ? times.length : i;
+}
 
 // ---- The turn pattern is not timed: what is next goes by the turning. `leg` is the one being flown
 // and `turned` how far it has come round. The first turn is begun by banking either way, and a
@@ -408,7 +446,7 @@ export function marksOf(id, firstTurn, flight) {
   return LETTERS[id].map(({ letter, leg, sec, up }) => {
     if (leg === 0) {
       const s = startOf(id);
-      return { letter, x: 0, y: 0, jump: { s, set: setOf(legs[0]), next: { torque: 1, bank: 1, nose: 1, hdg: 1, alt: 1 }, hdgBug: 360, altBug: BASE_ALT, clock: 0 } };
+      return { letter, x: 0, y: 0, jump: { s, set: setOf(legs[0]), next: { torque: 1, bank: 1, nose: 1, hdg: 1 }, hdgBug: 360, altBug: BASE_ALT, clock: 0 } };
     }
     const at = flight.ends[leg - 1];
     const before = legs[leg - 1];
@@ -438,7 +476,7 @@ export function marksOf(id, firstTurn, flight) {
         s,
         set,
         next: {
-          torque: change, bank: change, nose: change, hdg: place(heads), alt: offs.filter(([l]) => l < leg).length,
+          torque: change, bank: change, nose: change, hdg: place(heads),
         },
         hdgBug: heads[leg - 1],
         altBug: BASE_ALT + offs.filter(([l]) => l < leg).pop()[2],

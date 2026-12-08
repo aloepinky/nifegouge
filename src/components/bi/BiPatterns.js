@@ -4,7 +4,7 @@ import BiProfile from './BiProfile';
 import Pfd from './Pfd';
 import Torquemeter from './Torquemeter';
 import { fmt3, heading360 } from '../inav/inavModel';
-import { BASE_ALT, LIMITS, NO_DRIFT, NO_TURN, PATTERNS, begins, calm, clamp, driftOn, drifted, idealFlight, isSingle, legsOf, marksOf, missOf, offered, profileOf, settingTimes, settingsOf, startOf, step, stepFrom, takenByHand, takes, turnOn } from './biModel';
+import { BASE_ALT, LIMITS, NO_DRIFT, NO_TURN, PATTERNS, TUNING, WORST, calm, clamp, driftOn, drifted, idealFlight, isSingle, legsOf, marksOf, missOf, nextLevel, offered, profileOf, settingTimes, settingsOf, startOf, step, stepFrom, takenByHand, takes, tuneFrom, turnOn } from './biModel';
 
 // BI Patterns (/t44c/bi): the turn pattern, Oscar, Bravo, Charlie and Yankee flown on torque, AOB
 // and nose buttons. The aircraft goes where it is flown; nothing is graded.
@@ -12,7 +12,7 @@ import { BASE_ALT, LIMITS, NO_DRIFT, NO_TURN, PATTERNS, begins, calm, clamp, dri
 const SPEEDS = [1, 2, 5];
 // The engine simulated feathered in the Yankee: NATOPS's zero thrust torque at 1900 rpm.
 const ZERO_THRUST = 100;
-const DEFAULT = { pattern: 'oscar', firstTurn: 'left', dead: 'left', speed: 1, drift: true, showMap: true, showSet: false };
+const DEFAULT = { pattern: 'oscar', firstTurn: 'left', dead: 'left', speed: 1, drift: true, showMap: true, showSet: false, tune: tuneFrom(null) };
 const STORE = 'biSettings';
 
 function load() {
@@ -24,6 +24,7 @@ function load() {
       dead: v.dead === 'right' ? 'right' : 'left',
       speed: SPEEDS.includes(v.speed) ? v.speed : 1,
       drift: v.drift !== false,
+      tune: tuneFrom(v.tune),
       showMap: v.showMap !== false,
       showSet: v.showSet === true,
     };
@@ -46,7 +47,7 @@ const CONTROLS = [
 const KEYS = {
   w: ['nose', 1], s: ['nose', -1], a: ['bank', -1], d: ['bank', 1], arrowup: ['torque', 1], arrowdown: ['torque', -1],
 };
-const FIRST = { torque: 1, bank: 1, nose: 1, hdg: 1, alt: 1 };
+const FIRST = { torque: 1, bank: 1, nose: 1, hdg: 1 };
 
 function Choice({ label, value, options, onChange }) {
   return (
@@ -77,6 +78,59 @@ function CourseBox({ value, onSet }) {
       onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
     />
+  );
+}
+
+// How much random drift, folded away at the foot of the page.
+const DRIFTS = [
+  ['most', 'Max button error'],
+  ['max', 'Max bump'],
+  ['wait', 'Time between bumps'],
+  ['creep', 'Creep per 10 seconds'],
+];
+const amount = (key, name, v) => {
+  if (name === 'wait') return `${v}–${2 * v} sec`;
+  return key === 'torque' ? `${v}#` : `${v}°`;
+};
+function DriftMenu({ tune, on, onChange }) {
+  return (
+    <details className="bi-drift">
+      <summary>Random drift settings</summary>
+      <fieldset className="bi-drift-body" disabled={!on}>
+        <div className="bi-drift-row bi-drift-head" aria-hidden="true">
+          <span />
+          {DRIFTS.map(([name, label]) => <span key={name}>{label}</span>)}
+        </div>
+        {CONTROLS.map((c) => (
+          <div key={c.key} className="bi-drift-row">
+            <span className="bi-drift-name">{c.label}</span>
+            {DRIFTS.map(([name, label]) => {
+              const [lo, hi, by] = TUNING[c.key][name];
+              const v = tune[c.key][name];
+              return (
+                <label key={name} className="bi-drift-one">
+                  <input
+                    type="range"
+                    aria-label={`${c.label}: ${label}`}
+                    min={lo}
+                    max={hi}
+                    step={by}
+                    value={v}
+                    onChange={(e) => onChange({ ...tune, [c.key]: { ...tune[c.key], [name]: Number(e.target.value) } })}
+                    onPointerUp={(e) => e.target.blur()}
+                  />
+                  <span>{amount(c.key, name, v)}</span>
+                </label>
+              );
+            })}
+          </div>
+        ))}
+        <div className="bi-drift-btns">
+          <button type="button" className="inav-btn inav-btn--small" onClick={() => onChange(tuneFrom(null))}>Default</button>
+          <button type="button" className="inav-btn inav-btn--small" onClick={() => onChange(WORST)}>Max</button>
+        </div>
+      </fieldset>
+    </details>
   );
 }
 
@@ -117,7 +171,7 @@ export default function BiPatterns() {
   const times = useMemo(() => settingTimes(opt.pattern, opt.firstTurn, flight), [opt.pattern, opt.firstTurn, flight]);
   const now = s.t + shift;
   const dueOf = (k) => {
-    if (!untimed || k === 'alt') return offered(times[k], next[k], now);
+    if (!untimed) return offered(times[k], next[k], now);
     if (k === 'hdg') return Math.max(next.hdg, leg < 2 ? 1 : 2);
     const last = list[k].length - 1;
     return leg === last && aim[k] === list[k][last] ? last + 1 : Math.min(leg + 1, last);
@@ -130,16 +184,12 @@ export default function BiPatterns() {
     if (i < list[key].length && takenByHand(key, list[key][i], value, times[key], i, now)) take(key);
   };
   const click = (key) => { if (untimed ? key === 'hdg' : takes(key, times[key], due[key], now)) take(key); };
-  // Climbing or descending on purpose, more than drift makes, when that is what is due.
-  const begun = begins(Math.abs(s.vs) > 300 ? Math.sign(s.vs) : 0, times, due.alt, now);
-  useEffect(() => {
-    if (begun) setNext((old) => ({ ...old, alt: due.alt + 1 }));
-  }, [begun, due.alt]);
 
   live.current.set = set;
   live.current.speed = opt.speed;
   live.current.single = single;
   live.current.drifting = opt.drift;
+  live.current.tune = opt.tune;
   live.current.turn = untimed ? { legs: legsOf('turn', opt.firstTurn), a: marks[0] } : null;
 
   // The turn pattern taken up with this leg all but done.
@@ -199,7 +249,7 @@ export default function BiPatterns() {
     const tick = (now) => {
       const v = live.current;
       const dt = (Math.min(250, now - last) / 1000) * v.speed;
-      v.drift = v.drifting ? driftOn(v.drift, dt) : NO_DRIFT;
+      v.drift = v.drifting ? driftOn(v.drift, dt, Math.random, v.tune) : NO_DRIFT;
       const from = v.s;
       v.s = step(v.s, drifted(v.set, v.drift), dt, v.single);
       if (v.turn) {
@@ -250,8 +300,8 @@ export default function BiPatterns() {
   const press = (key, want) => {
     const v = live.current;
     const to = clamp(want, LIMITS[key]);
-    const got = opt.drift ? clamp(to + missOf(key, to - has(key)), LIMITS[key]) : to;
-    v.drift = calm(v.drift, key);
+    const got = opt.drift ? clamp(to + missOf(key, to - has(key), Math.random, opt.tune), LIMITS[key]) : to;
+    v.drift = calm(v.drift, key, opt.tune);
     v.set = { ...v.set, [key]: got };
     setSet(v.set);
     setAim((old) => ({ ...old, [key]: to }));
@@ -269,12 +319,8 @@ export default function BiPatterns() {
   };
 
   const nextHdg = list.hdg[due.hdg];
-  const nextAlt = list.alt[due.alt];
-  const setAlt = (by) => {
-    const to = clamp(altBug + by, LIMITS.alt);
-    setAltBug(to);
-    byHand('alt', to);
-  };
+  const nextAlt = list.alt[nextLevel(times.alt, now)];
+  const setAlt = (by) => setAltBug(clamp(altBug + by, LIMITS.alt));
 
   const torqueOf = (side) => (single && opt.dead === side ? ZERO_THRUST : s.torque);
 
@@ -354,7 +400,7 @@ export default function BiPatterns() {
               <button type="button" className="inav-btn bi-btn" onClick={() => setAlt(-500)}>−500</button>
               <span className="bi-control-value">{altBug}</span>
               <button type="button" className="inav-btn bi-btn" onClick={() => setAlt(500)}>+500</button>
-              <button type="button" className="inav-btn inav-btn--go bi-btn bi-btn--next" disabled={nextAlt == null || nextAlt === altBug} onClick={() => { setAltBug(nextAlt); click('alt'); }}>
+              <button type="button" className="inav-btn inav-btn--go bi-btn bi-btn--next" disabled={nextAlt == null || nextAlt === altBug} onClick={() => setAltBug(nextAlt)}>
                 {nextAlt == null ? 'Done' : `Next: ${nextAlt}`}
               </button>
             </div>
@@ -373,6 +419,7 @@ export default function BiPatterns() {
           </section>
         </div>
       </div>
+      <DriftMenu tune={opt.tune} on={opt.drift} onChange={(tune) => setOpt({ ...opt, tune })} />
     </div>
   );
 }

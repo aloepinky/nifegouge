@@ -13927,6 +13927,84 @@ text.bi-grid,
   gap: 20px;
 }
 
+.bi-drift {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.bi-drift summary {
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.bi-drift-body {
+  min-width: 0;
+  margin: 0;
+  padding: 4px 12px 10px;
+  border: 0;
+}
+
+.bi-drift-body:disabled {
+  opacity: 0.5;
+}
+
+.bi-drift-row {
+  display: grid;
+  grid-template-columns: 56px repeat(4, minmax(0, 1fr));
+  gap: 4px 18px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.bi-drift-name,
+.bi-drift-head {
+  font-weight: 700;
+}
+
+.bi-drift-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.bi-drift-one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bi-drift-one > span {
+  flex: 0 0 5.4em;
+}
+
+.bi-drift-one input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .bi-drift-row {
+    grid-template-columns: 48px repeat(4, minmax(0, 1fr));
+    gap: 4px 10px;
+    font-size: 12px;
+  }
+
+  .bi-drift-one {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+
+  .bi-drift-one > span,
+  .bi-drift-one input {
+    flex: none;
+  }
+}
+
 .bi-mark {
   cursor: pointer;
 }

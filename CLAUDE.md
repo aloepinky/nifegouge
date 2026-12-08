@@ -1026,8 +1026,8 @@ The aircraft goes where it is flown, over a faint line of the pattern flown righ
   decluttered only as far as the aircraft's can be. NATOPS lists no NONE for the NAV source, so no
   source is VOR1 flagged red: course pointer, 315 until typed over (the
   user), no deviation bar, scale or TO/FROM. The heading bug has only Next and Sync; the altitude
-  bug's Next is the next altitude the aircraft levels at, never one it passes through, and cycles as
-  each climb or descent is begun the right way. Beside the map is the side view (`BiProfile.js`).
+  bug's Next is the next altitude the aircraft levels at, never one it passes through, by the clock
+  alone (`nextLevel`): in a level it is already the one after. Beside the map is the side view (`BiProfile.js`).
 - The letters' circles on the map jump there (`marksOf`), five seconds before, the clock running at
   the FTI's time. The map is to scale, so unlike the FTI's figure the Bravo's circles overlap. Dark in both themes. Its pitch scale is wider than the aircraft's.
 - **Random drift** (a checkbox): each press misses a little, afresh (`missOf`), and on a timer a control is
@@ -1035,6 +1035,8 @@ The aircraft goes where it is flown, over a faint line of the pattern flown righ
   show either; the panel reads what was aimed for, and ± goes to the next step from what is had. Next goes by the
   pattern's clock (`settingTimes`, `offered`), never by the bank. Torque, AOB and nose always offer the same letter's
   settings, unchanged ones too (`Hold`). The VSI lags (`vsi`, settles in 7.5 s; PHAK says 6 to 9).
+  The menu at the foot of the page sets how much (`TUNING`), and adds creep, off by default: a control
+  wanders off and stays off until touched.
 - The turn pattern is untimed: no clock, and its Nexts go by the turning (`turnOn`). Its first turn may be
   begun any time, either way, and the map then puts the aircraft at a.
 - Keys: W/S nose up and down, A/D roll, up and down arrows torque, space plays.
