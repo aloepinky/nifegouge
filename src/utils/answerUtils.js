@@ -1,7 +1,13 @@
-const STOP_WORDS = new Set(['a','an','the','and','or','of','for','by','with','to','in','on','at','be','is']);
+// "Degrees" is here because the symbol drops out too, so "15°" and "15 degrees" are one answer.
+const STOP_WORDS = new Set(['degree','degrees','deg','a','an','the','and','or','of','for','by','with','to','in','on','at','be','is']);
 
 const ABBREVS = {
   'req':  'required',
+  'reqd': 'required',
+  'ft':   'feet',
+  'kt':   'knots',
+  'kts':  'knots',
+  'max':  'maximum',
   'pwr':  'power',
   'eng':  'engine',
   'gen':  'generator',
@@ -14,7 +20,8 @@ const ABBREVS = {
   'lbs':  'pounds',
   // A time limit is written as a word on the sheets ("5 MINUTES", "40 SECONDS"), so the
   // singular and the usual shorthands all have to land on one spelling.
-  'min':     'minutes',
+  // "min" alone is a minimum; after a number it is minutes (normalizeAnswer sees to that).
+  'min':     'minimum',
   'mins':    'minutes',
   'minute':  'minutes',
   'sec':     'seconds',
@@ -29,10 +36,16 @@ export function normalizeAnswer(str, keep) {
   s = s.replace(/[​‌‍﻿­]/g, '');
   // The degree sign drops out rather than becoming a space, so "790°C" is "790C" and nobody has
   // to find the symbol on a keyboard to answer a temperature limit.
-  s = s.replace(/°/g, '');
+  s = s.replace(/(\d)\s*(?:°|degrees?|deg\b)?\s*c\b/g, '$1').replace(/°/g, '');
+  // "Announce Abort" needs no quotation marks, and "req'd" no apostrophe.
+  s = s.replace(/["'“”‘’]/g, '');
+  s = s.replace(/(\d),(?=\d{3}(?!\d))/g, '$1');
+  s = s.replace(/%/g, ' percent ');
+  s = s.replace(/(\d)\s*(?:s|secs?|seconds?)\b/g, '$1 seconds').replace(/(\d)\s*(?:mins?|minutes?)\b/g, '$1 minutes');
+  s = s.replace(/nose[\s-]+up\b/g, 'noseup');
   // An ampersand drops out like the "and" it stands for, and a checklist's blanks ("___ LBS")
   // drop out too, so the words around them are the answer.
-  s = s.replace(/[,\-–;()./&_]/g, ' ');
+  s = s.replace(/[,\-–—−:;()./&_]/g, ' ');
   s = s.replace(/\s+/g, ' ').trim();
   if (!s) return '';
   let words = s.split(' ');
@@ -51,15 +64,36 @@ export function normalizeAnswer(str, keep) {
 // stop words ("ON"), or it would accept any answer at all.
 const POSITIONS = new Set(['on', 'in']);
 
+// The ways a key may be written: "Extinguisher(s)" in the singular or the plural, and with or
+// without the crewmember the checklist prints at the end, "(PF)" or "(PF, PM)".
+const CREW = /\s*\((?:PF|PM|LS|RS|OBS)(?:,\s*(?:PF|PM|LS|RS|OBS))*\)\s*$/;
+
+function wordings(key) {
+  const plural = key.includes('(s)') ? [key, key.replace(/\(s\)/g, ''), key.replace(/\(s\)/g, 's')] : [key];
+  return CREW.test(key) ? plural.flatMap((k) => [k, k.replace(CREW, '')]) : plural;
+}
+
+// Words may come in any order but numbers may not: "110 until final; 120 on final" is not
+// "120 until final; 110 on final".
+const numberOrder = (str) => (String(str).replace(/(\d),(?=\d{3}(?!\d))/g, '$1').match(/\d+(?:\.\d+)?/g) || []).join(' ');
+const sameNumbers = (a, b) => numberOrder(a) === numberOrder(b);
+
 export function gradeAnswer(user, correct) {
-  const key = String(correct || '');
+  const marks = wordings(String(correct || '')).map((key) => gradeWording(user, key));
+  return ['correct', '', 'partial'].find((m) => marks.includes(m)) ?? 'incorrect';
+}
+
+function gradeWording(user, key) {
   const at = key.indexOf(' - ');
   const setting = at >= 0 ? key.slice(at + 3) : normalizeAnswer(key) ? '' : key;
   const said = normalizeAnswer(setting, STOP_WORDS).split(' ');
   const keep = new Set(at >= 0 ? said.filter((w) => POSITIONS.has(w)) : said);
   const u = normalizeAnswer(user || '', keep);
   const c = normalizeAnswer(key, keep);
-  if (u === c) return u === '' && c !== '' ? '' : 'correct';
+  if (u === c) {
+    if (u === '' && c !== '') return '';
+    return sameNumbers(user || '', key) ? 'correct' : 'incorrect';
+  }
   if (u === '') return '';
   if (c === '') return 'correct';
   const words = new Set(c.split(' '));
@@ -73,13 +107,18 @@ export function gradeAnswer(user, correct) {
 export function gradeLimit(user, correct) {
   if (String(user || '').trim() === '') return '';
   const numeric = /^\s*-?[\d.]+\s*((to|-|–)\s*-?[\d.]+)?\s*$/i.test(String(correct));
-  if (!numeric) return normalizeAnswer(user) === normalizeAnswer(correct) ? 'correct' : 'incorrect';
+  if (!numeric) {
+    return normalizeAnswer(user) === normalizeAnswer(correct) && sameNumbers(user, correct) ? 'correct' : 'incorrect';
+  }
   // A limit that is a number is its numbers and nothing else: units, words and punctuation are
   // ignored, so "2,700 RPM MAX" is 2700 and "871 to 1000" is 871 and 1000. A range written with
   // a hyphen matches one written with "to".
   const un = numbersIn(user);
   const cn = numbersIn(correct);
-  return un.length === cn.length && un.every((n, i) => n === cn[i]) ? 'correct' : 'incorrect';
+  const same = (a) => un.length === a.length && un.every((n, i) => n === a[i]);
+  // A range from below zero (the G limits) may be given from either end.
+  const eitherWay = cn.length === 2 && Math.min(...cn) < 0;
+  return same(cn) || (eitherWay && same([...cn].reverse())) ? 'correct' : 'incorrect';
 }
 
 // The numbers in an answer, in the order they are written. A hyphen between two digits is a
@@ -87,7 +126,8 @@ export function gradeLimit(user, correct) {
 // the sheet prints no sign outside the box.
 function numbersIn(s) {
   const text = String(s || '')
-    .replace(/[–—]/g, '-')
+    .replace(/[–—−]/g, '-')
+    .replace(/\+\s*\/\s*-|±/g, ' ')
     .replace(/(\d),(?=\d)/g, '$1')
     .replace(/(\d)\s*-\s*(\d)/g, '$1 to $2');
   // A number written without its leading zero is still that number: the sheets print ".48 Mach"

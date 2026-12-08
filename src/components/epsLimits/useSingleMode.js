@@ -15,6 +15,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 // The page tells it about every mark it makes in a card (`after`): the cursor goes on to the
 // card's next blank, and once all of them are right the next card comes up.
 
+// A right answer may be half typed: "7" is right for 7.0 and "5 min" for 5 MINUTES, and the rest
+// would land in the next blank. The move on waits for it, here and in Random Mode.
+export function moreToType(value, key) {
+  const typed = String(value).trim().toLowerCase();
+  const full = String(key).trim().toLowerCase();
+  return (full.length > typed.length && full.startsWith(typed)) || /\d\s*(s|sec|second|min|minute)$/.test(typed);
+}
+export const TYPING_MS = 700;
+
 function focusBlank() {
   const blank = document.querySelector('.epl-single-card input:not(.correct-answer)');
   if (blank) blank.focus();
@@ -49,12 +58,12 @@ export default function useSingleMode(cards, { fieldsOf = (c) => c.fields, resul
 
   // A finished card stays up long enough to see it turn green. At the end of a Random Mode walk
   // the cards go back to sheet order, staying on the last one.
-  const after = (r) => {
+  const after = (r, typing = false) => {
+    clearTimeout(timer.current);
     if (!finished(r, card)) {
-      setTimeout(focusBlank, 50);
+      timer.current = setTimeout(focusBlank, typing ? TYPING_MS : 50);
       return;
     }
-    clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       const w = walk.current;
       if (w.at + 1 < w.order.length) {
@@ -64,8 +73,11 @@ export default function useSingleMode(cards, { fieldsOf = (c) => c.fields, resul
         setOrder(sheet);
         setAt(w.order[w.at]);
       }
-    }, 400);
+    }, typing ? TYPING_MS : 400);
   };
+
+  // An answer being typed is not right: stay here.
+  const hold = () => clearTimeout(timer.current);
 
   const exit = () => {
     clearTimeout(timer.current);
@@ -118,6 +130,7 @@ export default function useSingleMode(cards, { fieldsOf = (c) => c.fields, resul
     count: order.length,
     owns: (field) => on && fields.includes(field),
     after,
+    hold,
     exit,
     toggle,
     toggleRandom,

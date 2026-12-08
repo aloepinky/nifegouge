@@ -51,7 +51,7 @@ function T44CLimits({ isGameActive = false, onGameComplete }) {
     <div className="limits-eps-container t44c-page" onKeyDown={onKeyDown}>
       <SingleHeader title="T-44C Operating Limits" single={single} isGameActive={isGameActive} />
       <p className="page-subtitle">
-        Do not include units, just numbers. For values with a range use the format "min-max" or "min to max"
+        Do not include units, just numbers, except times ("5 minutes"). For values with a range use the format "min-max" or "min to max"
       </p>
 
       {single.on ? <SingleView single={single} notes={NOTES} inp={inp} /> : (

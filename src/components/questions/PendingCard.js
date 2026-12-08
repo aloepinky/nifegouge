@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { answerChoices, markPendingSeen, voteOnPending } from './questionsApi';
 import Explanation from './Explanation';
 import EditDiff from './EditDiff';
+import WeatherFigures from './WeatherFigures';
 
 // One pending question, for the community to decide on: a new submission, or a proposed edit
 // to a question already in the quiz. The student answers it first, as they would any question,
@@ -27,6 +28,7 @@ export default function PendingCard({ item, original, badge, onDone }) {
   const [selected, setSelected] = useState('');
   const [answered, setAnswered] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [showFigures, setShowFigures] = useState(false);
 
   const vote = async (what) => {
     if (busy) return;
@@ -92,6 +94,15 @@ export default function PendingCard({ item, original, badge, onDone }) {
           )}
         </div>
       </div>
+
+      {(item.topic || '').toLowerCase() === 'weather' && (
+        <div style={{ textAlign: 'center', margin: '15px 0' }}>
+          <button className="submitBtn" onClick={() => setShowFigures(true)} style={{ fontSize: '0.9em', padding: '8px 16px' }}>
+            View Weather Figures
+          </button>
+        </div>
+      )}
+      {showFigures && <WeatherFigures onClose={() => setShowFigures(false)} />}
 
       {answered && (
         <div className="feedback-row">

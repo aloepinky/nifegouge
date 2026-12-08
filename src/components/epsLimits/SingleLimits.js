@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import useSingleMode from './useSingleMode';
+import useSingleMode, { moreToType } from './useSingleMode';
 
 // Single Mode's markup, shared by every limits page that has it (useSingleMode.js has the walk).
 //
@@ -88,7 +88,8 @@ export function useDrillSingle(drill, cards, fieldsOf, isGameActive) {
 
   const onChange = (key, value) => {
     const marks = drill.onChange(key, value, single.owns(key));
-    if (marks) single.after(marks);
+    if (marks) single.after(marks, moreToType(value, drill.answers[key]));
+    else if (single.owns(key)) single.hold();
   };
   const onKeyDown = (e) => {
     if (single.on && e.key === 'Enter' && e.target.tagName === 'INPUT') {

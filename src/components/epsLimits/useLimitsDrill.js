@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { gradeLimit } from '../../utils/answerUtils';
 import arrowMove from './arrowKeys';
+import { moreToType, TYPING_MS } from './useSingleMode';
 
 // The behaviour every school's limits table shares: Random mode, live checking, Next Answer,
 // All Answers, Reset, and the game hand-off. What the table *looks* like stays bespoke to its
@@ -55,6 +56,13 @@ export default function useLimitsDrill(answers, groups = [], { isGameActive = fa
   const [queue, setQueue] = useState(null); // the Random-mode order, or null when off
   const [at, setAt] = useState(0);
   const locked = useRef(null);
+  // The move on to the next blank, waiting to happen.
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const moveOn = (ms) => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(advance, ms);
+  };
   // The game ends once. Enter on the last blank checks the whole sheet, and the move on that the
   // same answer scheduled would end it a second time, 300 ms later, over the first result.
   const done = useRef(false);
@@ -67,7 +75,12 @@ export default function useLimitsDrill(answers, groups = [], { isGameActive = fa
 
   const current = queue ? queue[at] : null;
 
-  const stopRandom = () => { setQueue(null); setAt(0); };
+  const stopRandom = () => {
+    clearTimeout(timer.current);
+    locked.current = null;
+    setQueue(null);
+    setAt(0);
+  };
 
   const startRandom = () => {
     const open = KEYS.filter((k) => results[k] !== 'correct');
@@ -97,10 +110,12 @@ export default function useLimitsDrill(answers, groups = [], { isGameActive = fa
   // A blank that has turned green in Random mode stays shut for the rest of the run. The 300 ms
   // lock below covers the moment it turns green; this covers the moment after, when the queue
   // has moved on but the focus has not yet, and a fast typist's next figures were landing in
-  // the box they had just got right.
+  // the box they had just got right. The blank being asked is the exception until it locks: one
+  // that is right but may have more to come (`moreToType`) can still be typed in.
   const onChange = (field, value, live = false) => {
     if (locked.current === field) return null;
-    if (queue && results[field] === 'correct') return null;
+    if (queue && field !== current && results[field] === 'correct') return null;
+    if (field === current) clearTimeout(timer.current);
     setData((d) => ({ ...d, [field]: value }));
     if (live && gradeLimit(value, answers[field]) === 'correct') {
       const out = { ...results, [field]: 'correct' };
@@ -108,9 +123,10 @@ export default function useLimitsDrill(answers, groups = [], { isGameActive = fa
       return out;
     }
     if (field === current && gradeLimit(value, answers[field]) === 'correct') {
-      locked.current = field;
+      const more = moreToType(value, answers[field]);
+      if (!more) locked.current = field;
       setResults((r) => ({ ...r, [field]: 'correct' }));
-      setTimeout(advance, 300);
+      moveOn(more ? TYPING_MS : 300);
       return null;
     }
     setResults((r) => ({ ...r, [field]: '' }));
@@ -138,7 +154,7 @@ export default function useLimitsDrill(answers, groups = [], { isGameActive = fa
     if (!field) return;
     setData((d) => ({ ...d, [field]: answers[field] }));
     setResults((r) => ({ ...r, [field]: 'correct' }));
-    if (current) { locked.current = field; setTimeout(advance, 300); }
+    if (current) { locked.current = field; moveOn(300); }
   };
 
   const all = () => {
@@ -169,6 +185,7 @@ export default function useLimitsDrill(answers, groups = [], { isGameActive = fa
   };
 
   return {
+    answers,
     value: (field) => data[field] || '',
     results,
     onChange,

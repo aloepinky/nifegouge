@@ -120,7 +120,7 @@ export const CARDS = [
 
   line(PROHIB, (inp) => <ol className="epl-single-list">
     {PROHIB.map((f) => <li key={f}>{inp(f, 'full')}</li>)}
-  </ol>, 'PROHIBITED MANEUVERS'),
+  </ol>, <>PROHIBITED MANEUVERS <span style={{ fontSize: '0.7em', fontWeight: 'normal' }}>(In NATOPS order)</span></>),
   line(['iceFeet', 'iceType'],
     (inp) => <>THE AIRCRAFT HAS BEEN APPROVED ONLY FOR TRANSIT THROUGH {inp('iceFeet', 'm')} FEET OF {inp('iceType', 'l')} ICE.</>),
   line(['minBattVolt'], (inp) => <>MINIMUM BATTERY VOLTAGE: {inp('minBattVolt')} VOLTS</>),

@@ -90,6 +90,15 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
   // Steps left yellow: a click for the step after a yellow one leaves it so and goes on (every
   // cockpit, the user, 2026-11-19). The open step no longer comes back to them.
   const leftRef = useRef(new Set());
+  // Steps holding only some of their controls. A wrong click marks one red, but it is still the
+  // open step until the rest are in.
+  const partRef = useRef(new Set());
+  const isPart = (f) => checkResults[f] === 'partial'
+    || (partRef.current.has(f) && !!inputData[f] && inputData[f] !== inputAnswers[f]?.join(''));
+  // A game's move on to the next EP, waiting to happen: a second Check before it must not move
+  // on twice, and leaving the game cancels it.
+  const advanceRef = useRef(null);
+  useEffect(() => () => clearTimeout(advanceRef.current), [isGameActive]);
 
   useEffect(() => {
     if(isRandom) {
@@ -305,6 +314,7 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
 
   const handleInputsChange = (field, value) => {
     leftRef.current.delete(field);
+    partRef.current.delete(field);
     setInputData(prev => ({ ...prev, [field]: value }));
     setCheckResults(prev => ({ ...prev, [field]: '' }));
   };
@@ -342,8 +352,9 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
       );
       if (allCorrect) {
         if (currentIndex < currentIndexArray.length - 1) {
-          setTimeout(() => {
-            setCurrentIndex(ci => ci + 1);
+          clearTimeout(advanceRef.current);
+          advanceRef.current = setTimeout(() => {
+            setCurrentIndex(currentIndex + 1);
             setInputData({});
             setCheckResults({});
             setActiveHints({});
@@ -400,7 +411,7 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
     // to tell whether the step just filled was the last one.
     const nextEmptyField = openStep(allFields.filter((f) => !leftRef.current.has(f)), {
       value: (f) => inputData[f],
-      result: (f) => checkResults[f],
+      result: (f) => (isPart(f) ? 'partial' : checkResults[f]),
       answer: (f) => inputAnswers[f],
     });
     return{nextEmptyField, emptyNum: nextEmptyField ? allFields.indexOf(nextEmptyField) : 0};
@@ -408,7 +419,6 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
 
   // Find next appropriate input and try it
   const tryNextStep = (controls) => {
-    const results = checkResults;
     let {nextEmptyField, emptyNum} = findNextEmpty();
     if(!nextEmptyField){return}
     const hits = (field, list) => inputAnswers[field].filter(answer =>
@@ -420,7 +430,7 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
     // A yellow step, and a click that is none of its own but is the next step's: the yellow step
     // is left yellow and the click goes on to the next one.
     let hopFrom = null;
-    if(results[nextEmptyField] === 'partial' && !hits(nextEmptyField, controls).length){
+    if(isPart(nextEmptyField) && !hits(nextEmptyField, controls).length){
       const currentKey = divMap[currentDivKey][0][currentIndexArray[currentIndex]].key;
       const allFields = Object.keys(inputAnswers).filter(key => key.startsWith(currentKey));
       const after = allFields.slice(allFields.indexOf(nextEmptyField) + 1)
@@ -431,7 +441,9 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
         emptyNum = allFields.indexOf(after);
       }
     }
-    if(results[nextEmptyField] === 'partial'){controls = [...controls, inputData[nextEmptyField]]}
+    // A click that is none of the step's own is wrong, whatever is already in.
+    const own = hits(nextEmptyField, controls).length > 0;
+    if(own && isPart(nextEmptyField)){controls = [...controls, inputData[nextEmptyField]]}
 
     let correctAnswers = inputAnswers[nextEmptyField]
 
@@ -453,6 +465,7 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
       }
     }else if (outcome === PARTIAL){
       inputData[nextEmptyField] = matchingAnswers.join('');
+      partRef.current.add(nextEmptyField);
       const results = {...checkResults};
       results[nextEmptyField] = 'partial';
       setCheckResults(results);
@@ -510,10 +523,13 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
   }
 
   const allAnswers = () =>{
-    let continueLoop = true;
-    while(continueLoop){
-      continueLoop = nextAnswer();
-    }
+    const currentKey = divMap[currentDivKey][0][currentIndexArray[currentIndex]].key;
+    Object.keys(inputAnswers).filter(key => key.startsWith(currentKey)).forEach((field) => {
+      if(!inputData[field] || isPart(field)) inputData[field] = inputAnswers[field].join('');
+    });
+    leftRef.current = new Set();
+    setActiveHints({});
+    checkAnswers();
   }
 
   const giveHint = (matchingKeys = null, nextKey = null) =>{

@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { normalizeAnswer, gradeLimit } from '../utils/answerUtils';
+import { gradeLimit } from '../utils/answerUtils';
 import arrowMove from './epsLimits/arrowKeys';
 import { CARDS, NOTES, cardFields } from './TW4LimitsCards';
-import useSingleMode from './epsLimits/useSingleMode';
+import useSingleMode, { moreToType, TYPING_MS } from './epsLimits/useSingleMode';
 import { SingleView, SingleModeButton, singleInput } from './epsLimits/SingleLimits';
+import { isManeuver, maneuverBox } from './epsLimits/prohibited';
 
 // T-6B Limits Answer Keys. Module scope and exported so the About page can count them.
 export const T6B_LIMITS = {
@@ -134,6 +135,17 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
   const isGameActiveRef = useRef(isGameActive);
   useEffect(() => { isGameActiveRef.current = isGameActive; }, [isGameActive]);
   const lockedFieldRef = useRef(null);
+  // Random Mode's move on to the next blank, waiting to happen.
+  const advanceTimer = useRef(null);
+  useEffect(() => () => clearTimeout(advanceTimer.current), []);
+  const moveOn = (ms) => {
+    clearTimeout(advanceTimer.current);
+    advanceTimer.current = setTimeout(() => {
+      advanceToNextLimit(() => {
+        lockedFieldRef.current = null;
+      });
+    }, ms);
+  };
 
   // Single Mode: one box of the sheet at a time (TW4LimitsCards.js, epsLimits/useSingleMode.js).
   // Reveal Answers fills the card's blanks through this.
@@ -214,54 +226,24 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
       [groupedItems[i], groupedItems[j]] = [groupedItems[j], groupedItems[i]];
     }
 
-    // Insert prohibited maneuvers between groups (before flattening)
-    const result = [];
-    let prohibIndex = 0;
-
-    if (prohibitedManeuvers.length > 0) {
-      // Determine positions to insert prohibited maneuvers (at group boundaries)
-      const totalSlots = groupedItems.length + prohibitedManeuvers.length;
-      const prohibPositions = [];
-
-      // Distribute prohibited maneuvers throughout the groups
-      const interval = Math.floor(totalSlots / prohibitedManeuvers.length);
-      for (let i = 0; i < prohibitedManeuvers.length; i++) {
-        prohibPositions.push(Math.floor(Math.random() * (interval + 1)) + (i * interval));
-      }
-
-      // Build final array by inserting prohibited maneuvers between groups
-      let groupIndex = 0;
-      for (let i = 0; i < totalSlots; i++) {
-        if (prohibPositions.includes(i) && prohibIndex < prohibitedManeuvers.length) {
-          result.push(prohibitedManeuvers[prohibIndex]);
-          prohibIndex++;
-        } else if (groupIndex < groupedItems.length) {
-          result.push(...groupedItems[groupIndex]);
-          groupIndex++;
-        }
-      }
-    } else {
-      // No prohibited maneuvers, just flatten groups
-      result.push(...groupedItems.flat());
+    // The maneuvers go in among the groups at random places, every one of them, in their order.
+    const slots = [...groupedItems, ...prohibitedManeuvers.map(() => null)];
+    for (let i = slots.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [slots[i], slots[j]] = [slots[j], slots[i]];
     }
-
-    console.log(result);
-    return result;
+    let next = 0;
+    return slots.flatMap(slot => slot || [prohibitedManeuvers[next++]]);
   };
 
   const limitsAnswers = T6B_LIMITS;
 
-  // Collapse "landing gear" into a single token so "gear" abbreviates it correctly
-  const preProcessProhib = (s) => s.replace(/landing\s+gear/gi, 'gear');
-
   // Helper function to check if an answer is correct
   const isCorrectAnswer = (userAnswer, field) => {
-    // Prohibited maneuvers use the generous word-sorted checker from answerUtils
+    // Prohibited maneuvers have their own generous checker (epsLimits/prohibited.js)
     if (field.startsWith('prohib')) {
       if (userAnswer.trim() === '') return '';
-      const correctAnswer = Array.isArray(limitsAnswers[field]) ? limitsAnswers[field].join(' ') : limitsAnswers[field];
-      const norm = (s) => normalizeAnswer(preProcessProhib(s));
-      return norm(userAnswer) === norm(correctAnswer) ? 'correct' : 'incorrect';
+      return isManeuver(userAnswer, limitsAnswers[field]) ? 'correct' : 'incorrect';
     }
 
     // Numbers and ranges: the shared checker. "871 to 1000" and "871-1000" are the same range,
@@ -270,9 +252,40 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
     return gradeLimit(userAnswer, correctAnswer);
   };
 
+  // A prohibited maneuver counts in any order: it goes to its own box, green, and the cursor goes
+  // to the topmost empty box (in the sheet's Random Mode, back to the box being asked).
+  const placeManeuver = (field, box, value) => {
+    const data = { ...limitsData, [field]: '', [box]: value };
+    const results = { ...checkResults, [field]: '', [box]: 'correct' };
+    setLimitsData(data);
+    setCheckResults(results);
+
+    if (single.on) {
+      single.after(results);
+    } else if (isRandomMode && box === limitIndices[currentLimitIndex]) {
+      lockedFieldRef.current = box;
+      moveOn(300);
+    } else if (isRandomMode) {
+      // Answered out of turn, so it is not asked again later.
+      setLimitIndices(prev => prev.filter((f, i) => i <= currentLimitIndex || f !== box));
+      setTimeout(() => document.querySelector('.correct-answer-hint-input')?.focus(), 50);
+    } else {
+      const empty = Object.keys(limitsAnswers).find(f => f.startsWith('prohib') && !data[f]);
+      if (empty) setTimeout(() => document.querySelector(`[data-limit="${empty}"]`)?.focus(), 50);
+    }
+  };
+
   const handleLimitsChange = (field, value) => {
     // Field is locked — a correct answer was already detected, ignore further keystrokes
     if (lockedFieldRef.current === field) return;
+
+    if (field.startsWith('prohib')) {
+      const box = maneuverBox(value, limitsAnswers, { ...checkResults, [field]: '' });
+      if (box) {
+        placeManeuver(field, box, value);
+        return;
+      }
+    }
 
     setLimitsData(prev => ({ ...prev, [field]: value }));
 
@@ -281,23 +294,23 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
     if (single.owns(field) && isCorrectAnswer(value, field) === 'correct') {
       const results = { ...checkResults, [field]: 'correct' };
       setCheckResults(results);
-      single.after(results);
+      single.after(results, moreToType(value, limitsAnswers[field]));
       return;
     }
+    if (single.owns(field)) single.hold();
 
     // In random mode, check if answer is correct and auto-advance
     if (isRandomMode && field === limitIndices[currentLimitIndex]) {
+      clearTimeout(advanceTimer.current);
       const result = isCorrectAnswer(value, field);
 
       if (result === 'correct') {
-        lockedFieldRef.current = field;
+        // Right, but perhaps with more to come ("20 sec" of "20 seconds"): still open to typing.
+        const more = moreToType(value, limitsAnswers[field]);
+        if (!more) lockedFieldRef.current = field;
         setLimitsData(prev => ({ ...prev, [field]: value }));
         setCheckResults(prev => ({ ...prev, [field]: 'correct' }));
-        setTimeout(() => {
-          advanceToNextLimit(() => {
-            lockedFieldRef.current = null;
-          });
-        }, 300);
+        moveOn(more ? TYPING_MS : 300);
         return;
       }
     }
@@ -321,6 +334,8 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
     // Filter out already-correct fields
     const incompleteFields = allFields.filter(field => checkResults[field] !== 'correct');
 
+    if (!incompleteFields.length) return;
+
     // Shuffle the incomplete fields
     const shuffled = shuffleIndices(incompleteFields);
 
@@ -343,6 +358,8 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
   };
 
   const stopRandomMode = () => {
+    clearTimeout(advanceTimer.current);
+    lockedFieldRef.current = null;
     setIsRandomMode(false);
     setLimitIndices([]);
     setCurrentLimitIndex(0);
@@ -399,6 +416,7 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
   };
 
   const resetAnswers = () => {
+    stopRandomMode();
     setLimitsData({});
     setCheckResults({});
   };
@@ -426,9 +444,7 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
       }));
 
       // Advance to next limit after short delay
-      setTimeout(() => {
-        advanceToNextLimit();
-      }, 300);
+      moveOn(300);
 
       return true;
     }
@@ -455,6 +471,7 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
   };
 
   const allAnswers = () => {
+    stopRandomMode();
 
     // Build complete state updates in memory
     const newLimitsData = { ...limitsData };
@@ -760,43 +777,43 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
                 <table style={limitTableStyle}>
                   <thead>
                     <tr>
-                      <th style={{...limitThStyle, paddingTop: '20px', paddingBottom: '20px'}} colSpan="2">PROHIBITED MANEUVERS</th>
+                      <th style={{...limitThStyle, paddingTop: '20px', paddingBottom: '20px', position: 'relative'}} colSpan="2">PROHIBITED MANEUVERS<span style={{position: 'absolute', left: 0, right: 0, bottom: '5px', fontSize: '9px', lineHeight: '12px', fontWeight: 'normal'}}>In NATOPS order</span></th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">1. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib1')} value={limitsData.prohib1 || ''} onChange={(e) => handleLimitsChange('prohib1', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">1. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib1" className={getInputClass('prohib1')} value={limitsData.prohib1 || ''} onChange={(e) => handleLimitsChange('prohib1', e.target.value)} /></td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">2. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib2')} value={limitsData.prohib2 || ''} onChange={(e) => handleLimitsChange('prohib2', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">2. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib2" className={getInputClass('prohib2')} value={limitsData.prohib2 || ''} onChange={(e) => handleLimitsChange('prohib2', e.target.value)} /></td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">3. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib3')} value={limitsData.prohib3 || ''} onChange={(e) => handleLimitsChange('prohib3', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">3. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib3" className={getInputClass('prohib3')} value={limitsData.prohib3 || ''} onChange={(e) => handleLimitsChange('prohib3', e.target.value)} /></td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">4. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib4')} value={limitsData.prohib4 || ''} onChange={(e) => handleLimitsChange('prohib4', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">4. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib4" className={getInputClass('prohib4')} value={limitsData.prohib4 || ''} onChange={(e) => handleLimitsChange('prohib4', e.target.value)} /></td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">5. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib5')} value={limitsData.prohib5 || ''} onChange={(e) => handleLimitsChange('prohib5', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">5. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib5" className={getInputClass('prohib5')} value={limitsData.prohib5 || ''} onChange={(e) => handleLimitsChange('prohib5', e.target.value)} /></td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">6. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib6')} value={limitsData.prohib6 || ''} onChange={(e) => handleLimitsChange('prohib6', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">6. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib6" className={getInputClass('prohib6')} value={limitsData.prohib6 || ''} onChange={(e) => handleLimitsChange('prohib6', e.target.value)} /></td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">7. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib7')} value={limitsData.prohib7 || ''} onChange={(e) => handleLimitsChange('prohib7', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">7. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib7" className={getInputClass('prohib7')} value={limitsData.prohib7 || ''} onChange={(e) => handleLimitsChange('prohib7', e.target.value)} /></td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">8. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib8')} value={limitsData.prohib8 || ''} onChange={(e) => handleLimitsChange('prohib8', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">8. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib8" className={getInputClass('prohib8')} value={limitsData.prohib8 || ''} onChange={(e) => handleLimitsChange('prohib8', e.target.value)} /></td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">9. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib9')} value={limitsData.prohib9 || ''} onChange={(e) => handleLimitsChange('prohib9', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">9. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib9" className={getInputClass('prohib9')} value={limitsData.prohib9 || ''} onChange={(e) => handleLimitsChange('prohib9', e.target.value)} /></td>
                     </tr>
                     <tr>
                       <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">
                         <span style={{display: 'inline'}}>10. </span>
                         <textarea
                           style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 30px)', height: 'auto', minHeight: '20px', resize: 'none', display: 'inline-block', verticalAlign: 'top', overflow: 'hidden'}}
-                          className={getInputClass('prohib10')}
+                          data-limit="prohib10" className={getInputClass('prohib10')}
                           value={limitsData.prohib10 || ''}
                           onChange={(e) => {
                             handleLimitsChange('prohib10', e.target.value);
@@ -812,7 +829,7 @@ function TW4Limits({ isGameActive = false, onGameComplete }) {
                       </td>
                     </tr>
                     <tr>
-                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">11. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} className={getInputClass('prohib11')} value={limitsData.prohib11 || ''} onChange={(e) => handleLimitsChange('prohib11', e.target.value)} /></td>
+                      <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">11. <input type="text" style={{...inputStyle, textAlign: 'left', width: 'calc(100% - 20px)'}} data-limit="prohib11" className={getInputClass('prohib11')} value={limitsData.prohib11 || ''} onChange={(e) => handleLimitsChange('prohib11', e.target.value)} /></td>
                     </tr>
                     <tr>
                       <td style={{...limitTdStyle, textAlign: 'left', paddingLeft: '8px'}} colSpan="2">THE AIRCRAFT HAS BEEN APPROVED ONLY FOR TRANSIT THROUGH <input type="text" style={{...inputStyle, width: '50px'}} className={getInputClass('iceFeet')} value={limitsData.iceFeet || ''} onChange={(e) => handleLimitsChange('iceFeet', e.target.value)} /> FEET OF <input type="text" style={{...inputStyle, width: '90px'}} className={getInputClass('iceType')} value={limitsData.iceType || ''} onChange={(e) => handleLimitsChange('iceType', e.target.value)} /> ICE.</td>

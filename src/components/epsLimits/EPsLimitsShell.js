@@ -68,6 +68,7 @@ function EPsLimitsShell({ school, basePath, tabs, epsTab, limitsTab, renderTab }
   };
 
   const pauseGame = () => {
+    if (isPaused) return;
     pauseStartRef.current = Date.now();
     setIsPaused(true);
   };
@@ -160,12 +161,13 @@ function EPsLimitsShell({ school, basePath, tabs, epsTab, limitsTab, renderTab }
         )}
       </div>
 
-      <React.Fragment key={gameKey}>
+      {/* Inert while paused, or Tab would reach the answer boxes with the clock stopped. */}
+      <div key={gameKey} style={{ display: 'contents' }} inert={isPaused}>
         {renderTab(activeTab, {
           isGameActive: isGameActive && gameTabs.includes(activeTab),
           onGameComplete: () => onGameComplete(activeTab),
         })}
-      </React.Fragment>
+      </div>
 
       {showGameModal && (
         <div className="game-modal-overlay" onClick={() => setShowGameModal(false)}>

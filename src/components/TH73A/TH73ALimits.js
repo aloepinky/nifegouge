@@ -52,7 +52,7 @@ function TH73ALimits({ isGameActive = false, onGameComplete }) {
     <div className="limits-eps-container t44c-page" onKeyDown={onKeyDown}>
       <SingleHeader title="TH-73A Operating Limits" single={single} isGameActive={isGameActive} />
       <p className="page-subtitle">
-        Do not include units, just numbers. For values with a range use the format "min-max" or "min to max".
+        Do not include units, just numbers, except times ("5 minutes"). For values with a range use the format "min-max" or "min to max".
         There is no TH-73A limits exam sheet. This is a custom selection from NATOPS Chapter 4.
       </p>
 
