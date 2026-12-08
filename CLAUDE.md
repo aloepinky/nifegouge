@@ -1033,7 +1033,11 @@ The aircraft goes where it is flown, over a faint line of the pattern flown righ
 - **Random drift** (a checkbox): each press misses a little, afresh (`missOf`), and on a timer a control is
   disturbed by an error that wavers and dies away (`driftOn`), ended by touching it. Only the instruments
   show either; the panel reads what was aimed for, and ± goes to the next step from what is had. Next goes by the
-  pattern's clock (`settingTimes`, `offered`), never by the bank: corrections used to run it ahead.
+  pattern's clock (`settingTimes`, `offered`), never by the bank. Torque, AOB and nose always offer the same letter's
+  settings, unchanged ones too (`Hold`). The VSI lags (`vsi`, settles in 7.5 s; PHAK says 6 to 9).
+- The turn pattern is untimed: no clock, and its Nexts go by the turning (`turnOn`). Its first turn may be
+  begun any time, either way, and the map then puts the aircraft at a.
+- Keys: W/S nose up and down, A/D roll, up and down arrows torque, space plays.
 - The Yankee picks the engine out (100 ft-lbs, NATOPS's zero thrust at 1900 rpm) and has one button for
   approach flaps and gear.
 

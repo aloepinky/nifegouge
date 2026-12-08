@@ -229,7 +229,7 @@ export default function Pfd({ s, et, hdgBug, course, iasBug, altBug }) {
       <Adi nose={s.nose} bank={s.bank} />
       <Airspeed ias={s.ias} accel={s.accel} bug={iasBug} />
       <Altitude alt={s.alt} bug={altBug} />
-      <Vsi vs={s.vs} />
+      <Vsi vs={s.vsi} />
       <g transform={`translate(300 ${HY})`}>
         {FIXED}
         <g transform={`rotate(${-s.hdg})`}>

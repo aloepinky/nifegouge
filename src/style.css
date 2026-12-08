@@ -13880,6 +13880,26 @@ text.bi-grid,
   touch-action: manipulation;
 }
 
+.bi-key {
+  display: block;
+  margin-top: 1px;
+  font-size: 8px;
+  line-height: 8px;
+  letter-spacing: 0.04em;
+  opacity: 0.65;
+}
+
+.bi-btn:has(.bi-key) {
+  padding: 3px 2px 2px;
+  line-height: 1.15;
+}
+
+@media (hover: none) {
+  .bi-key {
+    display: none;
+  }
+}
+
 .bi-set-toggle {
   grid-column: 3;
   justify-self: center;

@@ -4,7 +4,7 @@ import BiProfile from './BiProfile';
 import Pfd from './Pfd';
 import Torquemeter from './Torquemeter';
 import { fmt3, heading360 } from '../inav/inavModel';
-import { BASE_ALT, LIMITS, NO_DRIFT, PATTERNS, begins, calm, clamp, driftOn, drifted, idealFlight, isSingle, marksOf, missOf, offered, profileOf, settingTimes, settingsOf, startOf, step, stepFrom, takenByHand, takes } from './biModel';
+import { BASE_ALT, LIMITS, NO_DRIFT, NO_TURN, PATTERNS, begins, calm, clamp, driftOn, drifted, idealFlight, isSingle, legsOf, marksOf, missOf, offered, profileOf, settingTimes, settingsOf, startOf, step, stepFrom, takenByHand, takes, turnOn } from './biModel';
 
 // BI Patterns (/t44c/bi): the turn pattern, Oscar, Bravo, Charlie and Yankee flown on torque, AOB
 // and nose buttons. The aircraft goes where it is flown; nothing is graded.
@@ -38,10 +38,14 @@ const clock = (sec) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).p
 const isField = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && el.type !== 'checkbox';
 
 const CONTROLS = [
-  { key: 'torque', label: 'Torque', down: '−50', up: '+50', show: (v) => `${v}#` },
-  { key: 'bank', label: 'AOB', down: 'L 5°', up: 'R 5°', show: (v) => (v === 0 ? '0°' : `${v < 0 ? 'L' : 'R'} ${Math.abs(v)}°`) },
-  { key: 'nose', label: 'Nose', down: '−½°', up: '+½°', show: (v) => (v === 0 ? '0°' : `${Math.abs(v)} ${v > 0 ? 'NH' : 'NL'}`) },
+  { key: 'torque', label: 'Torque', down: '−50', up: '+50', keys: ['DOWN', 'UP'], show: (v) => `${v}#` },
+  { key: 'bank', label: 'AOB', down: 'L 5°', up: 'R 5°', keys: ['A', 'D'], show: (v) => (v === 0 ? '0°' : `${v < 0 ? 'L' : 'R'} ${Math.abs(v)}°`) },
+  { key: 'nose', label: 'Nose', down: '−½°', up: '+½°', keys: ['S', 'W'], show: (v) => (v === 0 ? '0°' : `${Math.abs(v)} ${v > 0 ? 'NH' : 'NL'}`) },
 ];
+// The keyboard's presses of those buttons.
+const KEYS = {
+  w: ['nose', 1], s: ['nose', -1], a: ['bank', -1], d: ['bank', 1], arrowup: ['torque', 1], arrowdown: ['torque', -1],
+};
 const FIRST = { torque: 1, bank: 1, nose: 1, hdg: 1, alt: 1 };
 
 function Choice({ label, value, options, onChange }) {
@@ -104,18 +108,28 @@ export default function BiPatterns() {
 
   // Sim time to the pattern's clock, which a jump to a letter sets to the published time.
   const [shift, setShift] = useState(0);
-  const live = useRef({ s, track, drift: NO_DRIFT, shift: 0 });
+  const live = useRef({ s, track, drift: NO_DRIFT, shift: 0, tp: NO_TURN });
+  // The turn pattern's leg being flown. Its Nexts go by that, not the clock.
+  const untimed = opt.pattern === 'turn';
+  const [leg, setLeg] = useState(0);
 
   // `next` is the place after the last setting taken; `due` what Next offers.
   const times = useMemo(() => settingTimes(opt.pattern, opt.firstTurn, flight), [opt.pattern, opt.firstTurn, flight]);
   const now = s.t + shift;
-  const due = Object.fromEntries(Object.keys(next).map((k) => [k, offered(times[k], next[k], now)]));
+  const dueOf = (k) => {
+    if (!untimed || k === 'alt') return offered(times[k], next[k], now);
+    if (k === 'hdg') return Math.max(next.hdg, leg < 2 ? 1 : 2);
+    const last = list[k].length - 1;
+    return leg === last && aim[k] === list[k][last] ? last + 1 : Math.min(leg + 1, last);
+  };
+  const due = Object.fromEntries(Object.keys(next).map((k) => [k, dueOf(k)]));
   const take = (key) => setNext((old) => ({ ...old, [key]: due[key] + 1 }));
   const byHand = (key, value) => {
     const i = due[key];
+    if (untimed) return;
     if (i < list[key].length && takenByHand(key, list[key][i], value, times[key], i, now)) take(key);
   };
-  const click = (key) => { if (takes(key, times[key], due[key], now)) take(key); };
+  const click = (key) => { if (untimed ? key === 'hdg' : takes(key, times[key], due[key], now)) take(key); };
   // Climbing or descending on purpose, more than drift makes, when that is what is due.
   const begun = begins(Math.abs(s.vs) > 300 ? Math.sign(s.vs) : 0, times, due.alt, now);
   useEffect(() => {
@@ -126,10 +140,19 @@ export default function BiPatterns() {
   live.current.speed = opt.speed;
   live.current.single = single;
   live.current.drifting = opt.drift;
+  live.current.turn = untimed ? { legs: legsOf('turn', opt.firstTurn), a: marks[0] } : null;
+
+  // The turn pattern taken up with this leg all but done.
+  const startTurns = useCallback((at) => {
+    live.current.tp = at > 0 ? { leg: at, turned: 360 } : NO_TURN;
+    live.current.entry = null;
+    setLeg(at);
+  }, []);
 
   // To a letter of the pattern, flying on if it was flying.
   const jumpTo = (to) => {
     live.current.s = to.s;
+    startTurns(to.next.bank - 1);
     live.current.drift = NO_DRIFT;
     live.current.shift = to.clock - to.s.t;
     setShift(live.current.shift);
@@ -147,6 +170,7 @@ export default function BiPatterns() {
   const restart = useCallback((pattern) => {
     const s0 = startOf(pattern);
     live.current.s = s0;
+    startTurns(0);
     live.current.drift = NO_DRIFT;
     live.current.shift = 0;
     setShift(0);
@@ -160,7 +184,7 @@ export default function BiPatterns() {
     setAltBug(BASE_ALT);
     setTrack(live.current.track);
     setPlaying(false);
-  }, []);
+  }, [startTurns]);
 
   const choose = (patch) => {
     const o = { ...opt, ...patch };
@@ -176,7 +200,25 @@ export default function BiPatterns() {
       const v = live.current;
       const dt = (Math.min(250, now - last) / 1000) * v.speed;
       v.drift = v.drifting ? driftOn(v.drift, dt) : NO_DRIFT;
+      const from = v.s;
       v.s = step(v.s, drifted(v.set, v.drift), dt, v.single);
+      if (v.turn) {
+        if (Math.abs(v.s.bank) < 8) v.entry = v.s;
+        const tp = turnOn(v.tp, from, v.s, v.turn.legs);
+        if (tp.first) {
+          // The first turn begun, wherever and whichever way: the map has it at a.
+          const { a } = v.turn;
+          const at = v.entry || v.s;
+          v.s = { ...v.s, x: v.s.x - at.x + a.x, y: v.s.y - at.y + a.y };
+          v.entry = null;
+          v.track = [{ x: a.x, y: a.y, t: v.s.t + v.shift, alt: v.s.alt }];
+          setTrack(v.track);
+          v.turn = { ...v.turn, legs: legsOf('turn', tp.first) };
+          setOpt((o) => (o.firstTurn === tp.first ? o : { ...o, firstTurn: tp.first }));
+        }
+        if (tp.leg !== v.tp.leg) setLeg(tp.leg);
+        v.tp = { leg: tp.leg, turned: tp.turned };
+      }
       last = now;
       if (v.s.t - (v.sampled || 0) >= 1) {
         v.sampled = v.s.t;
@@ -192,9 +234,13 @@ export default function BiPatterns() {
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.key !== ' ' || e.altKey || e.ctrlKey || e.metaKey || isField(e.target)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || isField(e.target)) return;
+      const key = KEYS[e.key.toLowerCase()];
+      if (e.key !== ' ' && !key) return;
       e.preventDefault();
-      setPlaying((p) => !p);
+      if (e.repeat) return;
+      if (key) live.current.nudge(...key);
+      else setPlaying((p) => !p);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -212,6 +258,7 @@ export default function BiPatterns() {
     return to;
   };
   const nudge = (key, way) => byHand(key, press(key, stepFrom(key, has(key), way)));
+  live.current.nudge = nudge;
   const jump = (key) => {
     press(key, list[key][due[key]]);
     click(key);
@@ -235,7 +282,7 @@ export default function BiPatterns() {
     <div className="bi-page">
       <div className="bi-bar">
         <Choice label="Pattern" value={opt.pattern} options={PATTERNS.map((p) => [p.id, p.label])} onChange={(v) => choose({ pattern: v })} />
-        {opt.pattern === 'turn' && <Choice label="First turn" value={opt.firstTurn} options={[['left', 'Left first'], ['right', 'Right first']]} onChange={(v) => choose({ firstTurn: v })} />}
+        {untimed && <Choice label="First turn" value={opt.firstTurn} options={[['left', 'Left first'], ['right', 'Right first']]} onChange={(v) => choose({ firstTurn: v })} />}
         {single && <Choice label="Engine out" value={opt.dead} options={[['left', 'Left engine out'], ['right', 'Right engine out']]} onChange={(v) => choose({ dead: v })} />}
         <span className="bi-bar-run">
           <label className="inav-check">
@@ -244,7 +291,7 @@ export default function BiPatterns() {
           </label>
           <button type="button" className="inav-btn inav-btn--go" onClick={() => setPlaying(!playing)}>{playing ? 'Pause' : 'Play'}</button>
           <button type="button" className="inav-btn" onClick={() => restart(opt.pattern)}>Restart</button>
-          <select className="inav-select" aria-label="Speed" value={opt.speed} onChange={(e) => setOpt({ ...opt, speed: Number(e.target.value) })}>
+          <select className="inav-select" aria-label="Speed" value={opt.speed} onChange={(e) => { setOpt({ ...opt, speed: Number(e.target.value) }); e.target.blur(); }}>
             {SPEEDS.map((x) => <option key={x} value={x}>{x}×</option>)}
           </select>
         </span>
@@ -264,7 +311,7 @@ export default function BiPatterns() {
       </div>
 
       <div className="bi-cockpit">
-        <Pfd s={s} et={now} hdgBug={hdgBug} course={course} iasBug={single ? 120 : 150} altBug={altBug} />
+        <Pfd s={s} et={untimed ? null : now} hdgBug={hdgBug} course={course} iasBug={single ? 120 : 150} altBug={altBug} />
         <div className="bi-side">
           <div className="bi-trqs">
             <Torquemeter value={torqueOf('left')} label="Left" />
@@ -276,11 +323,11 @@ export default function BiPatterns() {
               return (
                 <div key={c.key} className="bi-control" role="group" aria-label={c.label}>
                   <span className="bi-control-name">{c.label}</span>
-                  <button type="button" className="inav-btn bi-btn" onClick={() => nudge(c.key, -1)}>{c.down}</button>
+                  <button type="button" className="inav-btn bi-btn" onClick={() => nudge(c.key, -1)}>{c.down}<span className="bi-key" aria-hidden="true">{c.keys[0]}</span></button>
                   <span className="bi-control-value">{opt.showSet ? c.show(aim[c.key]) : '–'}</span>
-                  <button type="button" className="inav-btn bi-btn" onClick={() => nudge(c.key, 1)}>{c.up}</button>
+                  <button type="button" className="inav-btn bi-btn" onClick={() => nudge(c.key, 1)}>{c.up}<span className="bi-key" aria-hidden="true">{c.keys[1]}</span></button>
                   <button type="button" className="inav-btn inav-btn--go bi-btn bi-btn--next" disabled={to == null} onClick={() => jump(c.key)}>
-                    {to == null ? 'Done' : `Next: ${c.show(to)}`}
+                    {to == null ? 'Done' : `${to === list[c.key][due[c.key] - 1] ? 'Hold' : 'Next'}: ${c.show(to)}`}
                   </button>
                 </div>
               );
@@ -296,9 +343,11 @@ export default function BiPatterns() {
               </button>
             )}
           </section>
-          <section className="bi-panel bi-clock">
-            <span className="inav-clock-time" aria-label="Stopwatch">{clock(now)}</span>
-          </section>
+          {!untimed && (
+            <section className="bi-panel bi-clock">
+              <span className="inav-clock-time" aria-label="Stopwatch">{clock(now)}</span>
+            </section>
+          )}
           <section className="bi-panel">
             <div className="bi-control" role="group" aria-label="Altitude bug">
               <span className="bi-control-name">ALT</span>

@@ -16,6 +16,8 @@ const ACCEL = 0.00104;
 const ROLL = 10; // degrees a second
 const PITCH = 2;
 const SPOOL = 400; // ft-lbs a second
+// The VSI's lag, a time constant: it settles in three of them, 7.5 seconds (PHAK ch. 8: 6 to 9).
+const VSI_LAG = 2.5;
 const CONFIG = 0.125; // of the flaps and gear a second
 
 // Where every pattern starts (the user). TAS is set so that 25 degrees at 150 KIAS is a standard
@@ -30,7 +32,8 @@ export const tasOf = (ias, alt) => ias * 1.128 * (1 + (alt - BASE_ALT) * 0.00001
 export function levelNose({ ias, bank, config = 0 }, single) {
   const n = 1 / Math.cos(bank * RAD);
   if (single) return 5 + 4 * (n * (120 / ias) ** 2 - 1) - 3 * config;
-  return 1.5 + 4.5 * (n * (150 / ias) ** 2 - 1);
+  // The last term is the steep turn's: 4.5 degrees at 45 of bank.
+  return 1.5 + 4.5 * (n * (150 / ias) ** 2 - 1) + 6.6 * (n - 1) ** 2;
 }
 
 // The torque that holds airspeed in level flight: each engine's, or the one engine's.
@@ -72,6 +75,7 @@ function tick(s, set, dt, single) {
   return {
     ...a,
     vs,
+    vsi: s.vsi + (vs - s.vsi) * (1 - Math.exp(-dt / VSI_LAG)),
     accel,
     ias: clamp(a.ias + accel * dt, [75, 230]),
     alt: a.alt + (vs / 60) * dt,
@@ -207,7 +211,7 @@ export function legsOf(id, firstTurn = 'left') {
   const k = firstTurn === 'left' ? -1 : 1;
   return [
     st(30, 650, 1.5), tn(180, 30 * k, 750, 2.5), tn(180, -30 * k, 750, 2.5),
-    tn(360, 45 * k, 900, 3.5), tn(360, -45 * k, 900, 3.5), st(30, 650, 1.5),
+    tn(360, 45 * k, 900, 4.5), tn(360, -45 * k, 900, 4.5), st(30, 650, 1.5),
   ];
 }
 
@@ -232,17 +236,24 @@ const LEVEL_OFFS = {
 };
 const levelOffs = (id) => [[0, 0, 0], ...(LEVEL_OFFS[id] || [])];
 
-// Each control's settings in order, the first being how the pattern begins.
+// The changes a pattern is made of, by leg: every letter and the few between them. The Charlie's
+// legs 3 to 5 are the nose trimmed down as c speeds up, which is the student's to do.
+const TRIMMED = { charlie: [3, 4, 5] };
+const changeLegs = (id, legs) => legs.map((_, i) => i).filter((i) => !(TRIMMED[id] || []).includes(i));
+
+// What each Next offers, in order, the first being how the pattern begins. Torque, bank and nose
+// are listed at every change, whether or not that one changes, so that all three always offer the
+// same letter's: pressing all three at a letter sets that letter up.
 export function settingsOf(id, firstTurn) {
   const legs = legsOf(id, firstTurn);
-  const list = (k) => changes(legs.map((l) => l[k]));
+  const list = (k) => changeLegs(id, legs).map((i) => legs[i][k]);
   return { torque: list('torque'), bank: list('bank'), nose: list('nose'), hdg: changes(headingsOf(legs)), alt: levelOffs(id).map(([, , up]) => BASE_ALT + up) };
 }
 
 export function startOf(id) {
   const leg = legsOf(id)[0];
   return {
-    x: 0, y: 0, hdg: 0, alt: BASE_ALT, t: 0, vs: 0, accel: 0, config: 0,
+    x: 0, y: 0, hdg: 0, alt: BASE_ALT, t: 0, vs: 0, vsi: 0, accel: 0, config: 0,
     ias: isSingle(id) ? 120 : 150, torque: leg.torque, bank: 0, nose: leg.nose,
   };
 }
@@ -314,21 +325,24 @@ const LETTERS = {
 // When each of a control's settings is due on the pattern's clock, beside settingsOf's list of
 // them: the published time of the leg it begins, or for one between letters (the Charlie's start
 // down) that long after the letter before it.
+const BETWEEN = { charlie: { 7: 300 }, yankee: { 7: 350 } };
 export function settingTimes(id, firstTurn, flight) {
   const legs = legsOf(id, firstTurn);
   const begun = (leg) => (leg === 0 ? 0 : flight.ends[leg - 1].t);
   let from = { leg: 0, sec: 0 };
   const time = legs.map((_, leg) => {
     const mark = LETTERS[id].find((m) => m.leg === leg);
+    const sec = (BETWEEN[id] || {})[leg];
+    if (sec) from = { leg, sec };
     if (mark && mark.sec != null) from = { leg, sec: mark.sec };
     return from.sec + begun(leg) - begun(from.leg);
   });
   const heads = headingsOf(legs);
-  const starts = (all) => time.filter((_, i) => i === 0 || all[i] !== all[i - 1]);
+  const at = changeLegs(id, legs).map((leg) => time[leg]);
   return {
-    torque: starts(legs.map((l) => l.torque)),
-    bank: starts(legs.map((l) => l.bank)),
-    nose: starts(legs.map((l) => l.nose)),
+    torque: at,
+    bank: at,
+    nose: at,
     // A heading is due at the rollout onto it, so it is on offer through the turn.
     hdg: heads.map((h, i) => [h, i]).filter(([h, i]) => i === 0 || h !== heads[i - 1])
       .map(([, i]) => (i === 0 ? 0 : time[legs.findIndex((l, j) => j > i && l.bank !== legs[i].bank)])),
@@ -339,9 +353,11 @@ export function settingTimes(id, firstTurn, flight) {
 
 // Next goes by the clock alone, never by what the aircraft is doing, so no correction, however
 // large, moves it. A setting is offered until it is taken, or until it is this long overdue.
-const EARLY = 30; // a click sooner than this before it is due sets it but leaves it on offer
+const gap = (times, i) => (i > 0 && i < times.length ? times[i] - times[i - 1] : Infinity);
+// A click sooner than this before it is due sets it but leaves it on offer.
+const early = (times, i) => Math.min(30, gap(times, i) / 2);
 const NEAR = 15; // reached by hand this soon before, it counts as taken
-const lateBy = (times, i) => Math.min(30, i + 1 < times.length ? (times[i + 1] - times[i]) / 2 : 30);
+const lateBy = (times, i) => Math.min(45, gap(times, i + 1) * 0.7);
 
 // The setting on offer: the one after the last taken, or the first not overdue if that is later.
 export function offered(times, taken, clock) {
@@ -351,14 +367,33 @@ export function offered(times, taken, clock) {
 }
 // Whether clicking Next takes the one on offer. The heading bug is set as
 // early as you like.
-export const takes = (k, times, i, clock) => k === 'hdg' || clock >= times[i] - EARLY;
+export const takes = (k, times, i, clock) => k === 'hdg' || clock >= times[i] - early(times, i);
 // Whether setting a control by hand takes it. Bank buttons go by fives, so 20 will do for 21.
 export function takenByHand(k, want, value, times, i, clock) {
-  if (clock < times[i] - NEAR) return false;
+  if (clock < times[i] - Math.min(NEAR, early(times, i))) return false;
   return k === 'bank' && want !== 0 ? Math.sign(value) === Math.sign(want) && Math.abs(value) >= 20 : value === want;
 }
 // Whether a climb (1) or descent (-1) is the one due, begun.
 export const begins = (way, times, i, clock) => way !== 0 && way === times.climb[i] && clock >= times.alt[i] - NEAR;
+
+// ---- The turn pattern is not timed: what is next goes by the turning. `leg` is the one being flown
+// and `turned` how far it has come round. The first turn is begun by banking either way, and a
+// later one by banking its way once the one before is nearly done, so a correction is not one.
+const BANKED = 15;
+const NEARLY = 45;
+export const NO_TURN = { leg: 0, turned: 0 };
+export function turnOn(tp, from, s, legs) {
+  const first = { leg: 1, turned: 0, first: s.bank < 0 ? 'left' : 'right' };
+  if (tp.leg === 0) return Math.abs(s.bank) >= BANKED ? first : tp;
+  if (tp.leg >= legs.length - 1) return tp;
+  const way = Math.sign(legs[tp.leg].bank);
+  const turned = tp.turned + angleDiff(s.hdg, from.hdg) * way;
+  // Only just begun and gone back through where it started: the first turn is the other way.
+  if (tp.leg === 1 && turned < -20 && s.bank * way <= -BANKED) return first;
+  const to = Math.sign(legs[tp.leg + 1].bank);
+  const begun = to ? s.bank * to >= BANKED : Math.abs(s.bank) <= 5;
+  return begun && turned >= legs[tp.leg].turn - NEARLY ? { leg: tp.leg + 1, turned: 0 } : { leg: tp.leg, turned };
+}
 
 // A jump to a letter begins this long before it, so its changes are the student's to make.
 export const LEAD = 5;
@@ -389,9 +424,12 @@ export function marksOf(id, firstTurn, flight) {
       bank: set.bank,
       nose: set.nose,
       alt: BASE_ALT + up - toGo,
+      vs,
+      vsi: vs,
       hdg: before.sec ? at.due : p.hdg,
     };
     const place = (all) => changes(all.slice(0, leg)).length;
+    const change = changeLegs(id, legs).filter((l) => l < leg).length;
     return {
       letter,
       x: at.x,
@@ -400,7 +438,7 @@ export function marksOf(id, firstTurn, flight) {
         s,
         set,
         next: {
-          torque: place(legs.map((l) => l.torque)), bank: place(legs.map((l) => l.bank)), nose: place(legs.map((l) => l.nose)), hdg: place(heads), alt: offs.filter(([l]) => l < leg).length,
+          torque: change, bank: change, nose: change, hdg: place(heads), alt: offs.filter(([l]) => l < leg).length,
         },
         hdgBug: heads[leg - 1],
         altBug: BASE_ALT + offs.filter(([l]) => l < leg).pop()[2],

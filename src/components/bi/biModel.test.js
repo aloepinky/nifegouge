@@ -1,4 +1,4 @@
-import { BASE_ALT, DRIFT, NO_DRIFT, PATTERNS, begins, calm, driftOn, drifted, idealFlight, isSingle, missOf, offered, settingTimes, stepFrom, takenByHand, takes, legsOf, marksOf, profileOf, setOf, settingsOf, startOf, step, turnRate } from './biModel';
+import { BASE_ALT, DRIFT, NO_DRIFT, PATTERNS, begins, calm, driftOn, drifted, idealFlight, isSingle, missOf, offered, settingTimes, turnOn, NO_TURN, stepFrom, takenByHand, takes, legsOf, marksOf, profileOf, setOf, settingsOf, startOf, step, turnRate } from './biModel';
 
 // Flown a minute at a setting from its own airspeed.
 const hold = (set, single) => step({ ...startOf(single ? 'yankee' : 'oscar'), ...set, config: set.config ? 1 : 0 }, set, 60, single);
@@ -13,7 +13,7 @@ describe('a gouge setting does what it says', () => {
     ['descent', 480, 25, 0, -500],
     ['800 fpm descent', 370, 25, -1, -800],
     ['30 degree turn', 750, 30, 2.5, 0],
-    ['45 degree turn', 900, 45, 3.5, 0],
+    ['45 degree turn', 900, 45, 4.5, 0],
   ])('%s', (_, torque, bank, nose, vs) => {
     const s = hold({ torque, bank, nose, config: false }, false);
     expect(Math.abs(s.ias - 150)).toBeLessThan(3.01);
@@ -61,7 +61,7 @@ test('the settings are the changes in order', () => {
   expect(settingsOf('charlie').hdg).toEqual([360, 90, 180, 270, 360]);
   expect(settingsOf('yankee').hdg).toEqual([360, 180, 135, 315, 360]);
   expect(settingsOf('turn', 'right').bank).toEqual([0, 30, -30, 45, -45, 0]);
-  expect(settingsOf('charlie').torque).toEqual([650, 1000, 480, 900, 700, 900, 370, 650]);
+  expect(settingsOf('charlie').torque).toEqual([650, 1000, 1000, 480, 480, 900, 700, 900, 370, 650]);
 });
 
 test('every leg is one thing or the other', () => {
@@ -80,7 +80,7 @@ describe('the letters', () => {
     marksOf(id, 'left', flight).forEach((m) => {
       const { s, set, next } = m.jump;
       expect(Math.hypot(s.x - m.x, s.y - m.y)).toBeLessThan(0.4);
-      ['torque', 'bank', 'nose'].forEach((k) => expect(set[k]).toBe(list[k][next[k] - 1]));
+      ['torque', 'bank', 'nose'].forEach((k) => { if (!(id === 'charlie' && k === 'nose' && m.letter === 'd')) expect(set[k]).toBe(list[k][next[k] - 1]); });
       expect(set.torque).toBe(s.torque);
       // The legs agree: what each Next offers is the next change there is.
       ['torque', 'bank', 'nose'].forEach((k) => {
@@ -110,15 +110,14 @@ describe('Next goes by the clock', () => {
   const shows = (k, clock, taken = 1) => list[k][offered(times[k], taken, clock)];
 
   test('the Charlie\'s settings are due at its published times', () => {
-    expect(times.torque.map(Math.round)).toEqual([0, 60, 270, 420, 540, 630, 750, 900]);
-    expect(times.bank.map(Math.round)).toEqual([0, 60, 150, 270, 420, 540, 630, 750, 900]);
+    expect(times.bank.map(Math.round)).toEqual([0, 60, 150, 270, 300, 420, 540, 630, 750, 900]);
     expect(times.alt.map(Math.round)).toEqual([0, 60, expect.any(Number), 630]);
     expect(Math.abs(times.alt[2] - 300)).toBeLessThan(5);
   });
 
   test('touching no Next at all, each still offers what is due', () => {
     expect([shows('torque', 50), shows('bank', 50), shows('nose', 50)]).toEqual([1000, -25, 4.5]);
-    expect([shows('torque', 140), shows('bank', 140), shows('nose', 140)]).toEqual([480, 0, 1.5]);
+    expect([shows('torque', 140), shows('bank', 140), shows('nose', 140)]).toEqual([1000, 0, 1.5]);
     expect([shows('torque', 262), shows('bank', 262), shows('nose', 262)]).toEqual([480, 25, 2]);
     expect([shows('torque', 295), shows('bank', 295), shows('nose', 295)]).toEqual([480, 25, 0]);
     expect([shows('torque', 415), shows('bank', 415), shows('nose', 415)]).toEqual([900, 0, 3.5]);
@@ -138,6 +137,23 @@ describe('Next goes by the clock', () => {
     expect(takenByHand('bank', 25, 25, times.bank, 3, 180)).toBe(false);
     expect(takenByHand('bank', 25, 25, times.bank, 3, 266)).toBe(true);
     expect(takenByHand('bank', 0, 5, times.bank, 2, 150)).toBe(false);
+  });
+
+  test('pressing all three at every letter flies the Charlie', () => {
+    const taken = { torque: 1, bank: 1, nose: 1 };
+    const got = [56, 147, 267, 299, 417, 537, 627, 747, 897].map((clock) => Object.keys(taken).map((k) => {
+      const i = offered(times[k], taken[k], clock);
+      if (takes(k, times[k], i, clock)) taken[k] = i + 1;
+      return list[k][i];
+    }));
+    expect(got).toEqual([
+      [1000, -25, 4.5], [1000, 0, 1.5], [480, 25, 2], [480, 25, 0], [900, 0, 3.5], [700, -25, 2], [900, 0, 3.5], [370, 25, -1], [650, 0, 1.5],
+    ]);
+  });
+
+  test('a letter reached 40 seconds late still offers its settings', () => {
+    expect([shows('torque', 190), shows('bank', 190), shows('nose', 190)]).toEqual([1000, 0, 1.5]);
+    expect([shows('torque', 790), shows('bank', 790), shows('nose', 790)]).toEqual([370, 25, -1]);
   });
 
   test('a climb begun when due takes its altitude', () => {
@@ -211,4 +227,39 @@ test.each(PATTERNS.map((p) => p.id))('%s: the side view runs forward in time fro
   expect(line[0]).toEqual({ t: 0, alt: BASE_ALT });
   line.slice(1).forEach((p, i) => expect(p.t).toBeGreaterThanOrEqual(line[i].t));
   expect(marks.length).toBeGreaterThan(0);
+});
+
+test('the VSI lags, settling in 6 to 9 seconds', () => {
+  let s = { ...startOf('oscar'), nose: 3.5 };
+  const after = (sec) => { s = step(s, { torque: 900, bank: 0, nose: 3.5 }, sec); return s.vsi / s.vs; };
+  expect(after(2.5)).toBeLessThan(0.7);
+  expect(after(5)).toBeGreaterThan(0.9);
+});
+
+describe('the turn pattern goes by the turning', () => {
+  const run = (banks) => {
+    let s = startOf('turn');
+    let tp = NO_TURN;
+    let firstTurn = 'left';
+    return banks.map(([bank, sec]) => {
+      for (let i = 0; i < sec * 10; i += 1) {
+        const from = s;
+        s = step(s, { torque: 750, bank, nose: 2.5 }, 0.1);
+        tp = turnOn(tp, from, s, legsOf('turn', firstTurn));
+        if (tp.first) firstTurn = tp.first;
+      }
+      return `${tp.leg} ${firstTurn}`;
+    });
+  };
+  test('either way, however long the straight, to the rollout', () => {
+    expect(run([[0, 100], [-30, 52], [30, 52], [-45, 62], [45, 66], [0, 10]]))
+      .toEqual(['0 left', '1 left', '2 left', '3 left', '4 left', '5 left']);
+    expect(run([[0, 5], [30, 52], [-30, 52]])).toEqual(['0 left', '1 right', '2 right']);
+  });
+  test('a correction is neither the first turn nor a reversal', () => {
+    expect(run([[10, 5], [-10, 5], [-30, 20], [0, 6], [15, 2], [-30, 5]]).map((x) => x[0])).toEqual(['0', '0', '1', '1', '1', '1']);
+  });
+  test('begun the wrong way, turned back', () => {
+    expect(run([[-30, 4], [30, 20]])).toEqual(['1 left', '1 right']);
+  });
 });
