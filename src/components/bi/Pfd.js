@@ -1,5 +1,6 @@
 import React from 'react';
 import { fmt3 } from '../inav/inavModel';
+import { VMO, issOf } from './biModel';
 
 // The T-44C PFD: the layout is NATOPS Figures 20.3-2 to 20.3-7, the colours the cockpit poster's,
 // the HSI in its 360 degree format. Decluttered only as far as the aircraft's can be: no flight
@@ -16,6 +17,7 @@ const NAVY = '#0b0f5c';
 const CYAN = '#19a7f0';
 const GREEN = '#4be04b';
 const RED = '#ff2a2a';
+const YELLOW = '#f3d51c';
 const MAGENTA = '#ff2fa8';
 const W = '#ffffff';
 
@@ -79,7 +81,10 @@ function Adi({ nose, bank }) {
 }
 
 // The airspeed tape: 80 knots high, a line every 5, a number every 20.
-function Airspeed({ ias, accel, bug }) {
+// Within this much above the impending stall speed the readout is yellow; at or below it, red.
+const NEAR_STALL = 5;
+
+function Airspeed({ ias, accel, bug, iss }) {
   const PXK = 3.4;
   const y = (k) => CY - (k - ias) * PXK;
   const ks = [];
@@ -96,6 +101,25 @@ function Airspeed({ ias, accel, bug }) {
             {k % 20 === 0 && <text x={84} y={y(k)} className="bi-pfd-m" textAnchor="end" dominantBaseline="central">{k}</text>}
           </g>
         ))}
+        {/* The low speed cue: a red and black checkerboard column from the foot of the tape up to
+            the impending stall speed. */}
+        {y(iss) < CY + 136 && (
+          <g>
+            <rect x={94} y={y(iss)} width={8} height={CY + 136 - y(iss)} fill="#000" />
+            {Array.from({ length: Math.ceil((CY + 136 - y(iss)) / 4) }, (_, i) => (
+              <rect key={i} x={i % 2 ? 98 : 94} y={y(iss) + i * 4} width={4} height={4} fill={RED} />
+            ))}
+          </g>
+        )}
+        {/* The high speed cue: the same column from the maximum operating speed up. */}
+        {y(VMO) > CY - 136 && (
+          <g>
+            <rect x={94} y={CY - 136} width={8} height={y(VMO) - CY + 136} fill="#000" />
+            {Array.from({ length: Math.ceil((y(VMO) - CY + 136) / 4) }, (_, i) => (
+              <rect key={i} x={i % 2 ? 98 : 94} y={y(VMO) - (i + 1) * 4} width={4} height={4} fill={RED} />
+            ))}
+          </g>
+        )}
         <path d={`M102 ${CY - 136}V${CY + 136}`} stroke={W} strokeWidth={2} />
         {Math.abs(trend) >= 1 && <path d={`M108 ${CY}V${CY - trend * PXK}M102 ${CY - trend * PXK}h12`} stroke={MAGENTA} strokeWidth={3.5} fill="none" />}
       </g>
@@ -103,7 +127,7 @@ function Airspeed({ ias, accel, bug }) {
       <path d={`M44 ${CY - 151}l12 -8h14v16h-14Z`} fill="none" stroke={CYAN} strokeWidth={2} />
       <text x={78} y={CY - 145} className="bi-pfd-m" fill={CYAN}>{bug}</text>
       <path d={`M34 ${CY - 18}H90V${CY - 8}L101 ${CY}L90 ${CY + 8}V${CY + 18}H34Z`} fill="#222" stroke={W} strokeWidth={2} />
-      <text x={86} y={CY + 1} className="bi-pfd-l" textAnchor="end" dominantBaseline="central">{Math.round(ias)}</text>
+      <text x={86} y={CY + 1} className="bi-pfd-l" textAnchor="end" dominantBaseline="central" fill={ias <= iss || ias > VMO ? RED : ias <= iss + NEAR_STALL ? YELLOW : W}>{Math.round(ias)}</text>
     </g>
   );
 }
@@ -227,7 +251,7 @@ export default function Pfd({ s, et, hdgBug, course, iasBug, altBug }) {
       <rect width={600} height={750} rx={14} fill="#000" />
       <rect x={150} y={12} width={300} height={30} fill={NAVY} />
       <Adi nose={s.nose} bank={s.bank} />
-      <Airspeed ias={s.ias} accel={s.accel} bug={iasBug} />
+      <Airspeed ias={s.ias} accel={s.accel} bug={iasBug} iss={issOf(s)} />
       <Altitude alt={s.alt} bug={altBug} />
       <Vsi vs={s.vsi} />
       <g transform={`translate(300 ${HY})`}>

@@ -10,8 +10,10 @@ import { angleDiff, heading360, norm360 } from '../inav/inavModel';
 
 const RAD = Math.PI / 180;
 const FPM_PER_DEG = 250;
-// Knots a second for each fpm of climb the torque could buy and the nose does not take.
-const ACCEL = 0.00104;
+// Knots a second for each fpm of climb the torque could buy and the nose does not take. About
+// 1.6 times the physics (g / V), so power takes effect halfway to what a sim printout of the
+// Charlie suggests (the user, 2026-12-09): 1000 ft-lbs from 150 level makes 170 in 21 s.
+const ACCEL = 0.00166;
 // How fast the aircraft goes to what is set.
 const ROLL = 10; // degrees a second
 const PITCH = 2;
@@ -19,6 +21,8 @@ const SPOOL = 400; // ft-lbs a second
 // The VSI's lag, a time constant: it settles in three of them, 7.5 seconds (PHAK ch. 8: 6 to 9).
 const VSI_LAG = 2.5;
 const CONFIG = 0.125; // of the flaps and gear a second
+const FLAPS = 0.1; // of the flaps' travel, up to full, a second
+const GEAR = 1 / 6; // NATOPS: 10 seconds at most
 
 // Where every pattern starts (the user). TAS is set so that 25 degrees at 150 KIAS is a standard
 // rate turn here, as the gouge has it.
@@ -28,30 +32,69 @@ export const clamp = (v, [lo, hi]) => Math.max(lo, Math.min(hi, v));
 
 export const tasOf = (ias, alt) => ias * 1.128 * (1 + (alt - BASE_ALT) * 0.0000155);
 
+// On two engines the flaps (0 up, 0.5 approach, 1 full) and gear (0 up, 1 down) are their own; the
+// Yankee's one config button is approach flaps and the gear together. Their drag and the nose they
+// take off are the site's estimates, flown for the stall entries (ME FTI §104.4).
+const flapsOf = (s) => (s.flaps != null ? s.flaps : 0.5 * (s.config || 0));
+
 // The nose attitude that holds altitude.
-export function levelNose({ ias, bank, config = 0 }, single) {
+export function levelNose({ ias, bank, config = 0, flaps = 0 }, single) {
   const n = 1 / Math.cos(bank * RAD);
   if (single) return 5 + 4 * (n * (120 / ias) ** 2 - 1) - 3 * config;
-  // The last term is the steep turn's: 4.5 degrees at 45 of bank.
-  return 1.5 + 4.5 * (n * (150 / ias) ** 2 - 1) + 6.6 * (n - 1) ** 2;
+  // The last term is the steep turn's: 4 degrees at 45 of bank.
+  return 1.5 + 4.5 * (n * (150 / ias) ** 2 - 1) + 3.75 * (n - 1) ** 2 - 4 * flaps;
 }
 
 // The torque that holds airspeed in level flight: each engine's, or the one engine's.
-export function levelTorque({ ias, bank, config = 0 }, single) {
+export function levelTorque({ ias, bank, config = 0, flaps = 0, gear = 0 }, single) {
   const n2 = 1 / Math.cos(bank * RAD) ** 2;
   if (single) {
     const u = ias / 120;
     return 460 * u ** 3 + (440 * n2) / u + 500 * config;
   }
   const v = ias / 150;
-  return 420 * v ** 3 + (230 * n2) / v;
+  // Gear down with approach flaps holds 120 KIAS level on 650 ft-lbs (the user, 2026-12-09).
+  return 420 * v ** 3 + (230 * n2) / v + (240 * flaps + 110 * gear) * v ** 2;
 }
+
+// Stalls (NATOPS Fig. 11.7-1, at 9,000 lb, idle: 82.9 knots flaps up, 78.5 approach, 76.3 full;
+// the bank adds as the figure's columns do, and full power takes off 11 knots clean and 14 with
+// flaps). The horn and the STALL light come on 7 knots above (4 to 10, §11.8.1), the buffet 4
+// above clean (the user's; NATOPS says 5 to 10) and with the stall itself with full flaps (§10.9 check flight).
+export const MAX_CONT = 1520; // ft-lbs at 1900 rpm
+export function stallSpeed(s) {
+  const f = flapsOf(s);
+  const clean = f <= 0.5 ? 82.9 - 8.8 * f : 78.5 - 4.4 * (f - 0.5);
+  const power = (11 + 6 * Math.min(1, 2 * f)) * clamp((s.torque || 0) / MAX_CONT, [0, 1]);
+  return clean + 0.00668 * (s.bank || 0) ** 2 - power;
+}
+export const WARN = 7;
+export function stallOf(s) {
+  const vs = stallSpeed(s);
+  return {
+    speed: vs,
+    warn: s.ias <= vs + WARN,
+    buffet: s.ias <= vs + 4 * (1 - flapsOf(s)),
+    stalled: s.ias < vs,
+  };
+}
+// Stalled, the aircraft mushes: it sinks, so it keeps about its speed, and will not hold its wings.
+const sinkOf = (s) => {
+  const short = stallSpeed(s) - s.ias;
+  return short > 0 ? Math.min(2500, 400 * short) : 0;
+};
 
 // The climb, in fpm, that this much torque over (or under) the level torque buys.
 const climbFor = (extra, single) => {
   if (single) return extra / (extra > 0 ? 1.6 : 0.8);
   return extra / (extra > 0 ? 0.457 : 0.42);
 };
+
+// The impending stall speed the PFD's low speed cue runs up to (NATOPS §20.3, Fig. 20.3-4 item 8):
+// the wings-level stall speed at idle plus 8 knots, the middle of the stall horn's 4 to 10, which
+// puts it where the user's sim draws it, about 91 clean. It adjusts for weight, flaps and gear only
+// (§4.2), so not for bank or power.
+export const issOf = (s) => stallSpeed({ ...s, bank: 0, torque: 0 }) + 8;
 
 export const vsOf = (s, single) => FPM_PER_DEG * (s.nose - levelNose(s, single));
 export const turnRate = (s) => (1091 * Math.tan(s.bank * RAD)) / tasOf(s.ias, s.alt);
@@ -63,11 +106,14 @@ function tick(s, set, dt, single) {
   const a = {
     ...s,
     torque: toward(s.torque, set.torque, SPOOL * dt),
-    bank: toward(s.bank, set.bank, ROLL * dt),
+    // Stalled, the wings rock (ME FTI §104.4f: inability to maintain wings level).
+    bank: toward(s.bank, set.bank + (sinkOf(s) > 0 ? 6 * Math.sin(s.t * 1.3) : 0), ROLL * dt),
     nose: toward(s.nose, set.nose, PITCH * dt),
     config: toward(s.config, set.config ? 1 : 0, CONFIG * dt),
+    flaps: toward(s.flaps || 0, set.flaps || 0, FLAPS * dt),
+    gear: toward(s.gear || 0, set.gear ? 1 : 0, GEAR * dt),
   };
-  const vs = vsOf(a, single);
+  const vs = vsOf(a, single) - sinkOf(a);
   const accel = ACCEL * (climbFor(a.torque - levelTorque(a, single), single) - vs);
   const hdg = s.hdg + turnRate(a) * dt;
   const mid = (s.hdg + hdg) / 2;
@@ -232,21 +278,65 @@ const FIXED = {
 };
 
 export const PATTERNS = [
-  { id: 'turn', label: 'Turn' },
+  { id: 'turn', label: 'Turn pattern' },
   { id: 'oscar', label: 'Oscar' },
   { id: 'bravo', label: 'Bravo' },
   { id: 'charlie', label: 'Charlie' },
   { id: 'yankee', label: 'Yankee' },
+  // Not patterns: flown with no line to follow, and Next goes through the FTI's steps in order.
+  { id: 'stalls', label: 'Stalls', free: true },
+  { id: 'ua', label: 'Unusual attitudes', free: true },
+  { id: 'free', label: 'Free flight', free: true },
 ];
+export const isFree = (id) => PATTERNS.some((p) => p.id === id && p.free);
+// What the ESIS may be flown on: the I2103 CTS's ESIS maneuvers (the Oscar, approach to stalls,
+// unusual attitudes, turns, climbs and descents).
+export const ESIS_OK = ['oscar', 'stalls', 'ua', 'free'];
+
+// The FTI's stall entries (§104.4 b to e), each from 150 KIAS level: torque and bank in the order
+// the procedure sets them, the recovery's max continuous and wings level last. The flaps and gear
+// are the student's buttons. No approach turn stall on the ESIS (§204.2).
+export const STALLS = [
+  { id: 'clean', label: 'Clean, power off', torque: [400, 0, MAX_CONT], bank: [-30, 0] },
+  { id: 'dirtyOff', label: 'Dirty, power off', torque: [400, 0, MAX_CONT], bank: [-30, 0] },
+  { id: 'dirtyOn', label: 'Dirty, power on', torque: [400, MAX_CONT], bank: [-30, 0] },
+  { id: 'turn', label: 'Approach turn', torque: [400, 300, MAX_CONT], bank: [-30, 0], noEsis: true },
+];
+// The steps a free maneuver's Nexts go through: the stall entry's, or the unusual attitude
+// recovery's (§202.1: wings level, level flight attitude, cruise power 600 to 700).
+export function stepsOf(id, stall) {
+  if (id === 'stalls') {
+    const e = STALLS.find((x) => x.id === stall) || STALLS[0];
+    return { torque: e.torque, bank: e.bank, nose: [] };
+  }
+  if (id === 'ua') return { torque: [650], bank: [0], nose: [1.5] };
+  return { torque: [], bank: [], nose: [] };
+}
+
+// An unusual attitude to hand over (§202.1): nose high, slowing, or nose low and steeply banked,
+// gathering speed. Drawn afresh each time.
+// The maximum operating speed, KIAS (NATOPS Ch. 4; t44cData.js's limits sheet).
+export const VMO = 227;
+
+export function unusualAttitude(random = Math.random) {
+  const way = random() < 0.5 ? -1 : 1;
+  const between = (a, b) => a + (b - a) * random();
+  if (random() < 0.5) {
+    return { kind: 'high', nose: Math.round(between(24, 36)) / 2, bank: way * Math.round(between(3, 8)) * 5, torque: Math.round(between(6, 14)) * 50, ias: between(120, 135) };
+  }
+  return { kind: 'low', nose: -Math.round(between(16, 28)) / 2, bank: way * Math.round(between(7, 12)) * 5, torque: Math.round(between(18, 26)) * 50, ias: between(170, 185) };
+}
 
 export const isSingle = (id) => id === 'yankee';
 
+const FREE_LEG = [st(60, 650, 1.5)];
 export function legsOf(id, firstTurn = 'left') {
+  if (isFree(id)) return FREE_LEG;
   if (id !== 'turn') return FIXED[id];
   const k = firstTurn === 'left' ? -1 : 1;
   return [
     st(30, 650, 1.5), tn(180, 30 * k, 750, 2.5), tn(180, -30 * k, 750, 2.5),
-    tn(360, 45 * k, 900, 4.5), tn(360, -45 * k, 900, 4.5), st(30, 650, 1.5),
+    tn(360, 45 * k, 900, 4), tn(360, -45 * k, 900, 4), st(30, 650, 1.5),
   ];
 }
 
@@ -261,12 +351,12 @@ const headingsOf = (legs) => {
   });
 };
 
-// The altitudes to bug, in order: where the next climb or descent levels off, so the Charlie's
-// 5,000 at e and 7,000 at h, passed through, never are. Each is the leg that starts toward it,
-// the time it is level there, and how far from base. The Charlie levels at 6,000 twice.
+// The altitudes to bug, in order: where the next climb or descent ends, the Charlie's
+// 5,000 at e and 7,000 at h, touched and left again, among them. Each is the leg that starts
+// toward it, the time it is due there, and how far from base.
 const LEVEL_OFFS = {
   oscar: [[1, 180, 1000], [3, 360, 0]],
-  charlie: [[1, 150, 1000], [7, 540, 1000], [10, 900, 0]],
+  charlie: [[1, 150, 1000], [7, 420, 0], [8, 540, 1000], [10, 750, 2000], [11, 900, 0]],
   yankee: [[2, 300, -1500]],
 };
 const levelOffs = (id) => [[0, 0, 0], ...(LEVEL_OFFS[id] || [])];
@@ -288,12 +378,12 @@ export function settingsOf(id, firstTurn) {
 export function startOf(id) {
   const leg = legsOf(id)[0];
   return {
-    x: 0, y: 0, hdg: 0, alt: BASE_ALT, t: 0, vs: 0, vsi: 0, accel: 0, config: 0,
+    x: 0, y: 0, hdg: 0, alt: BASE_ALT, t: 0, vs: 0, vsi: 0, accel: 0, config: 0, flaps: 0, gear: 0,
     ias: isSingle(id) ? 120 : 150, torque: leg.torque, bank: 0, nose: leg.nose,
   };
 }
 
-export const setOf = (leg) => ({ torque: leg.torque, bank: leg.bank, nose: leg.nose, config: !!leg.config });
+export const setOf = (leg) => ({ torque: leg.torque, bank: leg.bank, nose: leg.nose, config: !!leg.config, flaps: 0, gear: false });
 
 // The degrees turned while rolling out to level: the turn rate summed over the rollout.
 const rolloutTurn = (s) => ((1091 / tasOf(s.ias, s.alt)) * -Math.log(Math.cos(s.bank * RAD))) / (ROLL * RAD);
@@ -351,6 +441,9 @@ const LETTERS = {
     mk('a', 0, 0), mk('b', 1, 60), mk('c', 2, 150, 1000), mk('d', 6, 270, 1000), mk('e', 8, 420),
     mk('f', 9, 540, 1000), mk('g', 10, 630, 1000), mk('h', 11, 750, 2000), mk('i', 12, 900),
   ],
+  stalls: [],
+  ua: [],
+  free: [],
   yankee: [
     mk('a', 0, 0), mk('b', 1, 60), mk('c', 2, 120), mk('d', 3, 180, -500), mk('e', 4, 195, -625),
     mk('f', 5, 240, -1000), mk('g', 6, 300, -1500), mk('h', 8, 360, -1500), mk('i', 9, 420, -2000),
@@ -407,8 +500,8 @@ export function takenByHand(k, want, value, times, i, clock) {
   if (clock < times[i] - Math.min(NEAR, early(times, i))) return false;
   return k === 'bank' && want !== 0 ? Math.sign(value) === Math.sign(want) && Math.abs(value) >= 20 : value === want;
 }
-// The altitude on offer: the next level on the chart, by the clock and nothing else. Once it is time
-// to be level at one, it is the one after.
+// The altitude on offer: the next target on the chart, by the clock and nothing else. Once one is
+// due to be reached, it is the one after.
 export function nextLevel(times, clock) {
   const i = times.findIndex((t) => t > clock);
   return i < 0 ? times.length : i;

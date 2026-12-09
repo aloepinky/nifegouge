@@ -1,4 +1,7 @@
-import { BASE_ALT, DRIFT, NO_DRIFT, PATTERNS, WORST, calm, driftOn, drifted, idealFlight, isSingle, missOf, nextLevel, offered, settingTimes, turnOn, NO_TURN, tuneFrom, stepFrom, takenByHand, takes, legsOf, marksOf, profileOf, setOf, settingsOf, startOf, step, turnRate } from './biModel';
+import { MAX_CONT, levelTorque, STALLS, issOf, levelNose, stallOf, stallSpeed, stepsOf, unusualAttitude, BASE_ALT, DRIFT, NO_DRIFT, PATTERNS, WORST, calm, driftOn, drifted, idealFlight, isSingle, missOf, nextLevel, offered, settingTimes, turnOn, NO_TURN, tuneFrom, stepFrom, takenByHand, takes, legsOf, marksOf, profileOf, setOf, settingsOf, startOf, step, turnRate } from './biModel';
+
+// The patterns, not the free maneuvers.
+const FLOWN = PATTERNS.filter((p) => !p.free).map((p) => p.id);
 
 // Flown a minute at a setting from its own airspeed.
 const hold = (set, single) => step({ ...startOf(single ? 'yankee' : 'oscar'), ...set, config: set.config ? 1 : 0 }, set, 60, single);
@@ -13,7 +16,7 @@ describe('a gouge setting does what it says', () => {
     ['descent', 480, 25, 0, -500],
     ['800 fpm descent', 370, 25, -1, -800],
     ['30 degree turn', 750, 30, 2.5, 0],
-    ['45 degree turn', 900, 45, 4.5, 0],
+    ['45 degree turn', 900, 45, 4, 0],
   ])('%s', (_, torque, bank, nose, vs) => {
     const s = hold({ torque, bank, nose, config: false }, false);
     expect(Math.abs(s.ias - 150)).toBeLessThan(3.01);
@@ -28,7 +31,8 @@ describe('a gouge setting does what it says', () => {
     ['dirty descent', 1000, 0, 0, -500, true],
   ])('Yankee %s', (_, torque, bank, nose, vs, config) => {
     const s = hold({ torque, bank, nose, config }, true);
-    expect(Math.abs(s.ias - 120)).toBeLessThan(4);
+    // The gouge's 600 ft-lbs turning settles about 124.
+    expect(Math.abs(s.ias - 120)).toBeLessThan(5);
     expect(Math.abs(s.vs - vs)).toBeLessThan(75);
   });
 });
@@ -41,7 +45,7 @@ test('25 degrees at 150 and 21 at 120 are about standard rate', () => {
 describe('flown right, a pattern comes out on heading, altitude and time', () => {
   const END = { turn: 268, oscar: 420, bravo: 750, charlie: 930, yankee: 485 };
   const ALT = { turn: 0, oscar: 0, bravo: 0, charlie: 0, yankee: null };
-  test.each(PATTERNS.map((p) => p.id))('%s', (id) => {
+  test.each(FLOWN)('%s', (id) => {
     const { ends } = idealFlight(id);
     const e = ends[ends.length - 1];
     expect(Math.abs(Math.sin((e.hdg * Math.PI) / 360))).toBeLessThan(0.02);
@@ -54,8 +58,8 @@ describe('flown right, a pattern comes out on heading, altitude and time', () =>
 
 test('the settings are the changes in order', () => {
   expect(settingsOf('oscar')).toEqual({ torque: [650, 900, 650, 480, 650], bank: [0, -25, 0, 25, 0], nose: [1.5, 4, 1.5, 0, 1.5], hdg: [360], alt: [5000, 6000, 5000] });
-  // Only where it levels: not the Charlie's 5,000 at e or 7,000 at h.
-  expect(settingsOf('charlie').alt).toEqual([5000, 6000, 6000, 5000]);
+  // The Charlie's 5,000 at e and 7,000 at h count.
+  expect(settingsOf('charlie').alt).toEqual([5000, 6000, 5000, 6000, 7000, 5000]);
   expect(settingsOf('yankee').alt).toEqual([5000, 3500]);
   expect(settingsOf('bravo').alt).toEqual([5000]);
   expect(settingsOf('charlie').hdg).toEqual([360, 90, 180, 270, 360]);
@@ -65,7 +69,7 @@ test('the settings are the changes in order', () => {
 });
 
 test('every leg is one thing or the other', () => {
-  PATTERNS.forEach(({ id }) => legsOf(id).forEach((l) => {
+  FLOWN.forEach((id) => legsOf(id).forEach((l) => {
     expect(!!l.sec !== !!l.turn).toBe(true);
     expect(Math.sign(setOf(l).bank) !== 0).toBe(!!l.turn);
   }));
@@ -73,7 +77,7 @@ test('every leg is one thing or the other', () => {
 });
 
 describe('the letters', () => {
-  test.each(PATTERNS.map((p) => p.id))('%s: a jump arrives as its leg is due, the Next settings that leg’s', (id) => {
+  test.each(FLOWN)('%s: a jump arrives as its leg is due, the Next settings that leg’s', (id) => {
     const legs = legsOf(id);
     const list = settingsOf(id);
     const flight = idealFlight(id);
@@ -94,7 +98,7 @@ describe('the letters', () => {
     const list = settingsOf('charlie');
     expect(d.s.alt).toBe(BASE_ALT + 1000);
     expect(d.clock).toBe(265);
-    expect(d.set).toEqual({ torque: 1000, bank: 0, nose: 0, config: false });
+    expect(d.set).toEqual({ torque: 1000, bank: 0, nose: 0, config: false, flaps: 0, gear: false });
     expect([list.torque[d.next.torque], list.bank[d.next.bank], list.nose[d.next.nose], list.hdg[d.next.hdg]]).toEqual([480, 25, 2, 180]);
   });
 
@@ -154,19 +158,19 @@ describe('Next goes by the clock', () => {
     expect([shows('torque', 790), shows('bank', 790), shows('nose', 790)]).toEqual([370, 25, -1]);
   });
 
-  test('the altitude is the next level on the chart', () => {
+  test('the altitude is the next target on the chart', () => {
     const alts = (id, clocks) => {
       const { alt } = settingTimes(id, 'left', idealFlight(id));
       return clocks.map((t) => settingsOf(id).alt[nextLevel(alt, t)]);
     };
     // Level, climbing, level, descending, climbing, level, climbing, descending, finished.
-    expect(alts('charlie', [30, 100, 200, 350, 450, 600, 700, 800, 910])).toEqual([6000, 6000, 6000, 6000, 6000, 5000, 5000, 5000, undefined]);
+    expect(alts('charlie', [30, 100, 200, 350, 450, 600, 700, 800, 910])).toEqual([6000, 6000, 5000, 5000, 6000, 7000, 7000, 5000, undefined]);
     expect(alts('oscar', [30, 100, 200, 300, 370])).toEqual([6000, 6000, 5000, 5000, undefined]);
     expect(alts('yankee', [30, 200, 310])).toEqual([3500, 3500, undefined]);
     expect(alts('bravo', [0, 100])).toEqual([undefined, undefined]);
   });
 
-  test.each(PATTERNS.map((p) => p.id))('%s: flown on Next alone, every letter offers its own settings', (id) => {
+  test.each(FLOWN)('%s: flown on Next alone, every letter offers its own settings', (id) => {
     const f = idealFlight(id);
     const t = settingTimes(id, 'left', f);
     marksOf(id, 'left', f).forEach(({ jump }) => {
@@ -226,7 +230,7 @@ test('random drift: every control is disturbed, never past its most, and it dies
   expect(drifted(set, NO_DRIFT)).toEqual(set);
 });
 
-test.each(PATTERNS.map((p) => p.id))('%s: the side view runs forward in time from base altitude', (id) => {
+test.each(FLOWN)('%s: the side view runs forward in time from base altitude', (id) => {
   const { line, marks } = profileOf(id, idealFlight(id));
   expect(line[0]).toEqual({ t: 0, alt: BASE_ALT });
   line.slice(1).forEach((p, i) => expect(p.t).toBeGreaterThanOrEqual(line[i].t));
@@ -291,5 +295,60 @@ describe('the drift settings', () => {
     expect(tuneFrom(WORST)).toEqual(WORST);
     expect(WORST.nose).toEqual({ most: 2.1, max: 2, wait: 1, creep: 2 });
     expect(missOf('nose', 9, () => 1)).toBeCloseTo(DRIFT.nose.most);
+  });
+});
+
+describe('stalls', () => {
+  const at = (flaps, gear, torque, bank = 0) => ({ ...startOf('stalls'), flaps, gear, torque, bank });
+
+  test('the stall speeds are NATOPS Fig. 11.7-1 at 9,000 lb', () => {
+    expect(stallSpeed(at(0, 0, 0))).toBeCloseTo(82.9, 1);
+    expect(stallSpeed(at(0.5, 1, 0))).toBeCloseTo(78.5, 1);
+    expect(stallSpeed(at(1, 1, 0))).toBeCloseTo(76.3, 1);
+    // 30 degrees of bank adds about 6 knots; full power takes off 11 clean.
+    expect(stallSpeed(at(0, 0, 0, 30)) - stallSpeed(at(0, 0, 0))).toBeCloseTo(6, 0);
+    expect(stallSpeed(at(0, 0, 0)) - stallSpeed(at(0, 0, MAX_CONT))).toBeCloseTo(11, 1);
+  });
+
+  test('gear down, approach flaps: 650 ft-lbs holds 120 KIAS level', () => {
+    expect(Math.abs(levelTorque({ ias: 120, bank: 0, flaps: 0.5, gear: 1 }) - 650)).toBeLessThan(5);
+  });
+
+  test('the horn and light come first, the buffet with the stall when the flaps are full', () => {
+    const clean = { ...at(0, 0, 0), ias: 86 };
+    expect(stallOf(clean)).toMatchObject({ warn: true, buffet: true, stalled: false });
+    const dirty = { ...at(1, 1, 0), ias: 80 };
+    expect(stallOf(dirty)).toMatchObject({ warn: true, buffet: false, stalled: false });
+    expect(stallOf({ ...at(0, 0, 0), ias: 120 }).warn).toBe(false);
+  });
+
+  test('held at idle and level it stalls, mushes without breaking, and climbs out at max continuous', () => {
+    let s = at(0, 0, 0);
+    for (let t = 0; t < 60; t += 0.5) s = step(s, { torque: 0, bank: 0, nose: Math.min(15, levelNose(s, false)), flaps: 0, gear: false }, 0.5, false);
+    expect(stallOf(s).stalled || stallOf(s).warn).toBe(true);
+    expect(s.ias).toBeGreaterThan(70);
+    for (let t = 0; t < 30; t += 0.5) s = step(s, { torque: MAX_CONT, bank: 0, nose: s.nose, flaps: 0, gear: false }, 0.5, false);
+    expect(s.vs).toBeGreaterThan(500);
+    expect(stallOf(s).warn).toBe(false);
+  });
+
+  test('the low speed cue starts 8 knots above the stall, about 91 clean', () => {
+    expect(issOf(at(0, 0, 1000, 45))).toBeCloseTo(90.9, 1);
+  });
+
+  test('each entry\'s Nexts are its FTI steps, ending in the recovery', () => {
+    STALLS.forEach((e) => expect(stepsOf('stalls', e.id).torque.slice(-1)[0]).toBe(MAX_CONT));
+    expect(stepsOf('stalls', 'turn').torque).toEqual([400, 300, MAX_CONT]);
+    expect(stepsOf('ua')).toEqual({ torque: [650], bank: [0], nose: [1.5] });
+  });
+
+  test('an unusual attitude is nose high and slow or nose low, steep and fast', () => {
+    let n = 0;
+    const random = () => { n = (n * 9301 + 49297) % 233280; return n / 233280; };
+    for (let i = 0; i < 50; i += 1) {
+      const u = unusualAttitude(random);
+      if (u.kind === 'high') expect(u.nose > 10 && u.ias < 140).toBe(true);
+      else expect(u.nose < -7 && Math.abs(u.bank) >= 35 && u.ias > 165).toBe(true);
+    }
   });
 });

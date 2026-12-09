@@ -1217,7 +1217,7 @@ function TW4Cockpit({ isGameActive = false, onGameComplete }) {
                   <div
                     onClick={() => tryNextStep(clickableControls['greenaoa'])}
                     className={getClickClass('greenaoa')} style={{top: '0.5%', left: '31.6%', width: '1%', height: '1.3%'}}
-                        title="AOA Green Donut"
+                        title="AOA Green Chevron"
                   />
                   <div
                     onClick={() => tryNextStep(clickableControls['clock'])}

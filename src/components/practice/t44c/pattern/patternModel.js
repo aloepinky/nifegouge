@@ -97,7 +97,10 @@ export const DEFAULT_RUNWAY = 'kngw-13';
 export const CALL_SIGN = 'MNTNA 12';
 export const ABEAM = NM;
 const R = NM / 2; // both turns
-const CLIMB_FPM = 1400; // at 1000 ft-lbs, 120 KIAS, gear down, approach flaps (the user)
+// At 1000 ft-lbs, 120 KIAS, gear down, approach flaps: the BI pattern model's figure (bi/biModel.js:
+// 650 holds it level, and each ft-lb a side over that climbs 1/0.457 ft/min), the user preferring it
+// to the 1400 first used (2026-12-09).
+const CLIMB_FPM = 770;
 const TOUCHDOWN_X = 500;
 const turnX = (length) => length + 1000; // the crosswind turn, 1,000 ft past the departure end
 const TURN_X = turnX(RUNWAY.length);
@@ -234,7 +237,7 @@ function legs(id, length, opts = {}, pa = 800) {
     L({ id: 'xwLevel', phase: 'Crosswind', line: 1100, kias: [[0, 116], [1, 110]], alt: [[0, 560], [1, 590]] });
     L({ id: 'xw1b', phase: 'Crosswind', arcToY: ABEAM, kias: [[0, 110], [0.6, 110], [1, 120]], alt: [[0, 590], [0.6, pa], [1, pa]] });
   } else {
-    // Two engines: 1000 ft-lbs climbs a steady 1400 ft/min (the user's figures; NATOPS has no
+    // Two engines: 1000 ft-lbs climbs a steady 770 ft/min (CLIMB_FPM; NATOPS has no
     // gear-down, approach-flap climb chart), level at 800 ft well before the downwind. One
     // engine climbs slower.
     const level = Math.min(0.95, ((pa - xwFrom) / CLIMB_FPM) * 60 * 120 * KT / (R * Math.PI));
@@ -352,8 +355,8 @@ function fly(spec, x0, y0 = 0, psi0 = 0) {
 // clean, from the user's BI pattern gouge (straight and level at 650 ft-lbs +2°, climbing 500
 // ft/min +3°, descending 800 ft/min -1°: each about 2° above the flight path), growing as the
 // square of the slowing and with bank. The flaps' share is an estimate (no source gives it):
-// 1° less with approach flaps, 2° with full. It puts the 1400 ft/min climb at about 9° nose
-// up, inside the FTI's 7-10° (p. 1-35).
+// 1° less with approach flaps, 2° with full. It puts the takeoff-power climb's 1400 ft/min at
+// about 9° nose up, inside the FTI's 7-10° (p. 1-35), and the crosswind's 770, in its 23° bank, at about 7°.
 const FLARE_PITCH = 7;
 const FLARE_FROM = 60;
 function pitchOf({ leg, f, alt, kias, vsi, aob, flaps }) {

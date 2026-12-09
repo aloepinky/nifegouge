@@ -88,17 +88,17 @@ test('one seat never says two things at once', () => {
   });
 });
 
-test('1400 ft/min at 1000 ft-lbs in the crosswind turn, then 600 ft-lbs level at 800', () => {
+test('770 ft/min at 1000 ft-lbs in the crosswind turn, then 600 ft-lbs level at 800', () => {
   const p = buildPass('approach');
   const t0 = markT(p, 'crosswind');
   const climbing = p.stateAt(t0 + 5);
   expect(climbing.power).toBe('1000 ft-lbs');
-  expect(near(climbing.vsi, 1400, 20)).toBe(true);
-  const level = p.stateAt(t0 + 20);
+  expect(near(climbing.vsi, 770, 20)).toBe(true);
+  const level = p.stateAt(t0 + 30);
   expect(level.alt).toBe(800);
   expect(level.power).toBe('600 ft-lbs');
-  expect(climbing.pitch).toBeGreaterThan(7);
-  expect(climbing.pitch).toBeLessThan(10.5);
+  expect(climbing.pitch).toBeGreaterThan(5);
+  expect(climbing.pitch).toBeLessThan(8);
 });
 
 test.each(PATTERNS)('the break into %s: 45° at most, a mile abeam, into the downwind at 800 ft and 120 KIAS', (id) => {

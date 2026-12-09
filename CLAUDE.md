@@ -922,8 +922,8 @@ pass to that point. No sound (the user, 2026-11-19). Torque 1000 ft-lbs crosswin
 downwind are the user's.
 **A racetrack** (the user's ruling): two half circles 1 nm across (1 nm over the sketch's bank
 angles, so about 23°), the crosswind turn 1,000 ft past the departure end at exactly 500 ft
-(level there if reached early), climbing a steady 1400 ft/min at 1000 ft-lbs to 800 ft, then
-600 ft-lbs level (the user's figures; NATOPS Ch. 27 has no gear-down, approach-flap climb chart), the 180 abeam the groove and the start of the approach turn,
+(level there if reached early), climbing a steady 770 ft/min at 1000 ft-lbs to 800 ft (the BI
+model's rate, the user's choice 2026-12-09), then 600 ft-lbs level (the user's figures; NATOPS Ch. 27 has no gear-down, approach-flap climb chart), the 180 abeam the groove and the start of the approach turn,
 the groove 1,200 ft from the threshold at 250 ft, aimed straight at the intended point of landing 500 ft
 past the threshold (the user, 2026-11-24). Pattern types: approach flap, no flap, full
 flap, SSE (from an SSE wave-off at 200 ft), SSE full stop, and Cases 1 to 5 (a touch-and-go, the
@@ -1026,10 +1026,14 @@ The aircraft goes where it is flown, over a faint line of the pattern flown righ
   decluttered only as far as the aircraft's can be. NATOPS lists no NONE for the NAV source, so no
   source is VOR1 flagged red: course pointer, 315 until typed over (the
   user), no deviation bar, scale or TO/FROM. The heading bug has only Next and Sync; the altitude
-  bug's Next is the next altitude the aircraft levels at, never one it passes through, by the clock
-  alone (`nextLevel`): in a level it is already the one after. Beside the map is the side view (`BiProfile.js`).
+  bug's Next is the next target altitude on the chart, the Charlie's 5,000 at e and 7,000 at h
+  included, by the clock alone (`nextLevel`): in a level it is already the one after. Beside the map is the side view (`BiProfile.js`).
 - The letters' circles on the map jump there (`marksOf`), five seconds before, the clock running at
   the FTI's time. The map is to scale, so unlike the FTI's figure the Bravo's circles overlap. Dark in both themes. Its pitch scale is wider than the aircraft's.
+- The airspeed tape's low speed cue (Fig. 20.3-4 item 8) runs up to `issOf`: Fig. 11.7-1's 9,000 lb stall
+  speed plus the middle of the stall horn's 4 to 10 knots, 91 clean as in the user's sim, never moved by bank; the readout is yellow
+  within 5 kt of it and red at or below (the yellow margin is the site's guess). From Vmo (227, `VMO`) up the same
+  column is drawn, and the readout is red over it; the ESIS has a red band at both ends.
 - **Random drift** (a checkbox): each press misses a little, afresh (`missOf`), and on a timer a control is
   disturbed by an error that wavers and dies away (`driftOn`), ended by touching it. Only the instruments
   show either; the panel reads what was aimed for, and ± goes to the next step from what is had. Next goes by the
@@ -1039,9 +1043,25 @@ The aircraft goes where it is flown, over a faint line of the pattern flown righ
   wanders off and stays off until touched.
 - The turn pattern is untimed: no clock, and its Nexts go by the turning (`turnOn`). Its first turn may be
   begun any time, either way, and the map then puts the aircraft at a.
-- Keys: W/S nose up and down, A/D roll, up and down arrows torque, space plays.
+- Keys: W/S nose up and down, A/D roll, up and down arrows torque, space plays. A tap is one increment;
+  a key held past 250 ms runs the setting on (600 ft-lbs, 25° bank, 4° nose a second) and goes on to the
+  next increment when released, the panel showing that increment while held, the aircraft keeping
+  pace with the key rather than lagging at its own rates (the user).
 - The Yankee picks the engine out (100 ft-lbs, NATOPS's zero thrust at 1900 rpm) and has one button for
   approach flaps and gear.
+- **Stalls, Unusual attitudes, Free flight** (2026-12-09, the user): `free` in `PATTERNS`, no line, no letters,
+  no clock, the map off until shown (`showFreeMap`); Next steps through `stepsOf` in order (the ME FTI §104.4 entries' torque and bank, ending in
+  max continuous, 1520; §202.1's recovery). Flaps (up, approach, full) and gear are their own buttons on two
+  engines; their drag and nose are the site's estimates. Stall speeds are NATOPS Fig. 11.7-1 at 9,000 lb
+  (`stallSpeed`, bank and power included); the STALL light 7 kt above, the buffet (the instrument shakes)
+  4 above clean (the user's) and with the stall at full flaps. Indications only (the user): stalled, it sinks
+  and rocks its wings but never breaks. An unusual attitude is set up with the instruments covered
+  (`unusualAttitude`, 3 s), then "Your controls".
+- **ESIS** (a checkbox on `ESIS_OK`, the I2103 CTS's ESIS maneuvers: Oscar, stalls, unusual attitudes,
+  free flight) replaces the PFD with `Esis.js` (drawn as the cockpit poster's; the vertical speed is the box under the
+  altimeter setting, with no lag, the user)
+  and `TurnSlip.js` right of it: the needle only (no yaw, so no ball); the needle a plain rectangle under the fixed white index
+  (wide top, a neck the needle's width); at standard rate its top corner meets the neck's foot corner (the user). Past 10° the ESIS ladder marks every 5°, unlabelled. No approach turn stall on the ESIS (FTI §204.2).
 
 ## Instrument Navigation
 

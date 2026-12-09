@@ -13779,6 +13779,126 @@ text.bi-grid,
   aspect-ratio: 600 / 750;
 }
 
+/* The ESIS with the turn and slip to its right, as on the panel, the height the PFD would be. */
+.bi-instr {
+  position: relative;
+}
+
+.bi-standby {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: clamp(520px, calc(72vh - 152px), 760px);
+}
+
+.bi-esis {
+  display: block;
+  height: 86%;
+  aspect-ratio: 480 / 500;
+}
+
+.bi-turnslip {
+  display: block;
+  height: 38%;
+  aspect-ratio: 1;
+}
+
+.bi-esis text,
+.bi-turnslip text {
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.bi-esis text:not([fill]),
+.bi-turnslip text:not([fill]) {
+  fill: #ffffff;
+}
+
+.bi-esis-s {
+  font-size: 14px;
+}
+
+.bi-esis-m {
+  font-size: 17px;
+}
+
+.bi-esis-l {
+  font-size: 24px;
+}
+
+.bi-ts-l {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+/* Buffet: the instrument shakes. */
+.bi-instr--buffet > :first-child {
+  animation: bi-buffet 0.09s linear infinite alternate;
+}
+
+@keyframes bi-buffet {
+  from { transform: translate(-1.5px, 1px); }
+  to { transform: translate(1.5px, -1px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bi-instr--buffet > :first-child {
+    animation: none;
+    outline: 2px dashed #f3d51c;
+  }
+}
+
+/* An unusual attitude being set up: the instruments blanked, then handed over. */
+.bi-cover {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 14px;
+  font-size: 28px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.bi-cover--covered {
+  background: #000000;
+}
+
+.bi-cover--yours {
+  pointer-events: none;
+  align-items: flex-start;
+  padding-top: 18%;
+  text-shadow: 0 0 6px #000000, 0 0 2px #000000;
+}
+
+/* The STALL warning annunciator: dark until lit red. */
+.bi-lamps {
+  display: flex;
+  justify-content: center;
+}
+
+.bi-lamp {
+  padding: 4px 14px;
+  border: 1px solid #444444;
+  border-radius: 3px;
+  background: #1a1a1a;
+  color: #4a2a2a;
+  font: 700 14px Arial, Helvetica, sans-serif;
+  letter-spacing: 0.08em;
+}
+
+.bi-lamp--on {
+  background: #d81e1e;
+  color: #ffffff;
+}
+
+.bi-config {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .bi-pfd text,
 .bi-trq text {
   font-family: Arial, Helvetica, sans-serif;
@@ -14046,6 +14166,20 @@ text.bi-grid,
 
   .bi-pfd {
     width: 100%;
+    height: auto;
+  }
+
+  .bi-standby {
+    height: auto;
+  }
+
+  .bi-esis {
+    width: 66%;
+    height: auto;
+  }
+
+  .bi-turnslip {
+    width: 30%;
     height: auto;
   }
 
