@@ -126,6 +126,11 @@ const doc = {
   aircraft: 'T-44C',
   school: 'Advanced',
   source: { instruction: 'CNATRAINST 1542.168C', date: '10 Sep 2024' },
+  courseLength: { rows: [{ label: 'USN P-8' }, { label: 'USMC C-130' }] },
+  postFlows: [
+    { id: 'e-6', label: 'E-6', NODES: [], EDGES: [], LEGEND: [], VIEWBOX: '0 0 1 1' },
+    { id: 'c', label: 'USMC C-130', NODES: [], EDGES: [], LEGEND: [], VIEWBOX: '0 0 1 1' },
+  ],
   stages: [{ id: 'I', label: 'Instrument Training' }],
   blocks: [{ id: 'I21', stage: 'I', title: 'Basic Instruments', briefed: true, events: [{ id: 'I2101' }], syllabusNotes: ['Emphasize control and performance.'] }],
   events: [{
@@ -147,8 +152,21 @@ ok(syl?.includes('Event page: https://pinksheetmafia.com/t44c/discuss/s/t44c-e2d
 ok(syl?.includes('- [spins](https://pinksheetmafia.com/md/advanced/stalls-and-spin-recovery.md) (page: Stalls and spin recovery)'), 'a row worded unlike its page names the page');
 ok(syl?.includes('- something with no page'), 'a row with no page is listed as text');
 ok(syl?.includes('- Syllabus note: Emphasize control and performance.'), 'block notes are carried');
-ok(text('llms.txt')?.includes('[T-44C E-2D syllabus, by event](https://pinksheetmafia.com/md/syllabi/t44c-e2d.md)'), 'llms.txt lists the syllabus');
+ok(text('llms.txt')?.includes('Syllabus id `t44c-e2d`: [events](https://pinksheetmafia.com/md/syllabi/t44c-e2d/index.md), [whole syllabus](https://pinksheetmafia.com/md/syllabi/t44c-e2d.md)'), 'llms.txt lists the syllabus');
 ok(text('sitemap.xml')?.includes('<loc>https://pinksheetmafia.com/t44c/discuss/s/t44c-e2d</loc>'), 'the sitemap lists the syllabus');
+
+const evMd = text('md/syllabi/t44c-e2d/I2101.md');
+ok(evMd?.startsWith('---\nevent: I2101'), 'each event has its own file, with front matter');
+ok(evMd?.includes('pipelines: [USN P-8, USMC C-130, E-6]'), 'naming the pipelines, Course Data first, then a community chart not already named');
+ok(evMd?.includes('- [spins](https://pinksheetmafia.com/md/advanced/stalls-and-spin-recovery.md) (page: Stalls and spin recovery)'), 'its items are linked inline');
+ok(text('md/syllabi/t44c-e2d/index.md')?.includes('[I2101 Basic Instruments](https://pinksheetmafia.com/md/syllabi/t44c-e2d/I2101.md) (3 items)'), 'the syllabus has an event list');
+ok(text('md/syllabi/t44c-e2d.md')?.includes('Pipelines: USN P-8, USMC C-130, E-6'), 'the whole syllabus names its pipelines');
+ok(text('llms.txt')?.includes('- USMC C-130 (T-44C) → `t44c-e2d`'), 'llms.txt maps each pipeline to its syllabus');
+ok(text('llms.txt')?.includes('/md/syllabi/{syllabus}/{EVENT}.md'), 'and states the event file pattern');
+ok(text('sitemap.xml')?.includes('<loc>https://pinksheetmafia.com/t44c/discuss/s/t44c-e2d/e/I2101</loc>'), 'the sitemap lists event pages');
+
+r = await op('import-syllabus', { body: { id: 't44c-p8', name: 'T-44C P-8', doc: { ...doc, postFlows: [], courseLength: { rows: [{ label: 'USN P-8' }] } } }, headers: admin });
+ok(text('md/syllabi/t44c-p8/I2101.md')?.includes('Note: the T-44C E-2D syllabus also has a I2101, with its own items: https://pinksheetmafia.com/md/syllabi/t44c-e2d/I2101.md'), 'an event code another syllabus shares points to the other');
 
 r = await op('hide-item', { body: { slug: 'hover', school: 'TH-73A', hidden: true }, headers: admin });
 ok(r.status === 200 && text('md/th-73a/hover.md') === null, 'a hidden page loses its markdown');

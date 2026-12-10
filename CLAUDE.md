@@ -195,7 +195,14 @@ Code in `src/components/discuss/` (route shell `Discuss.js`, `ItemPage.js`, `Eve
   `/sitemap.xml` to the bucket. The other index is read back from the mirror, never by scanning
   a table on a page save. Legacy un-namespaced keys write no markdown. Existing pages first get
   theirs from `rebuild-index` `{ what: 'all', remirror: true }`, which runs past the Lambda's
-  30 s timeout: run it locally against AWS.
+  30 s timeout: run it locally against AWS. A syllabus also writes one file per event
+  (`md/syllabi/<id>/<EVENT>.md`, front matter, items linked inline, a note where another
+  syllabus of the school shares the code), an event list (`<id>/index.md`) and `<id>/about.json`
+  (pipelines, event ids), which `llms.txt` (pipeline-to-syllabus map), the sitemap (event
+  pages) and the other syllabi read. Pipelines are the publication's own Course Data rows plus
+  community charts not already named (`pipelinesOf`, copied in the edge function's render.js).
+  Asked for by an agent that used the files (2026-12-09); remirror syllabi twice on a backfill
+  so each sees the others' `about.json`.
 - **Server-rendered item and event pages** (since 2026-12-09): the Netlify Edge Function
   `netlify/edge-functions/prerender.js` answers `/<program>/discuss/<slug>` and `/e/<event>`
   (and `/s/<id>/e/<event>`) with the page's title, description, preview tags, canonical and

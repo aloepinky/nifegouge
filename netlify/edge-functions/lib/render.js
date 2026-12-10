@@ -125,6 +125,17 @@ export function renderItem(record, route) {
   return { title, description, html, markdown: `${SITE}/md/${route.mount.ns}/${route.slug}.md` };
 }
 
+// The pipelines a syllabus trains, in its own words (a copy of pipelinesOf in
+// lambda/discussApi/agentText.mjs: the edge cannot import the lambda).
+export function pipelinesOf(doc) {
+  const out = ((doc.courseLength || {}).rows || []).map((r) => r.label).filter(Boolean);
+  const norm = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, '');
+  for (const f of doc.postFlows || []) {
+    if (f.label && !out.some((o) => norm(o).includes(norm(f.label)))) out.push(f.label);
+  }
+  return out;
+}
+
 // A syllabus record and one of its events -> { title, description, html }, or null.
 export function renderEvent(record, route) {
   const doc = record.doc || {};
@@ -132,8 +143,10 @@ export function renderEvent(record, route) {
   if (!ev) return null;
   const items = ev.items || [];
   const syllabus = record.name || route.syllabus;
+  const pipelines = pipelinesOf(doc);
+  const aircraft = record.aircraft || doc.aircraft || route.mount.aircraft;
   const title = `${ev.id}${ev.title ? ` ${ev.title}` : ''} discussion items (${syllabus}) | ${SITE_NAME}`;
-  const description = describe(`${ev.id} discussion items: ${items.map((r) => r.label).join(', ')}.`);
+  const description = describe(`${aircraft} ${ev.id} discussion items: ${items.map((r) => r.label).join(', ')}.${pipelines.length ? ` Pipelines: ${pipelines.join(', ')}.` : ''}`, 300);
   const lis = items.map((r) => {
     if (r.slug) return `<li><a href="/${route.base}/discuss/${esc(r.slug)}">${esc(r.label)}</a></li>`;
     return `<li>${esc(r.label)}</li>`;
@@ -142,12 +155,13 @@ export function renderEvent(record, route) {
     `<article class="psm-prerender">`,
     `<p><a href="/${route.base}/discuss">${esc(syllabus)} discussion items</a></p>`,
     `<h1>${esc(ev.id)}${ev.title ? ` ${esc(ev.title)}` : ''}</h1>`,
+    pipelines.length ? `<p>${esc(aircraft)}, ${esc(syllabus)} syllabus. Pipelines: ${esc(pipelines.join(', '))}.</p>` : '',
     ev.ssr ? `<p>Special syllabus requirement: ${esc(ev.ssr)}</p>` : '',
     `<h2>Discussion items</h2><ul>${lis}</ul>`,
-    `<p><small>Plain text of this syllabus: <a href="${SITE}/md/syllabi/${esc(route.syllabus)}.md">${SITE}/md/syllabi/${esc(route.syllabus)}.md</a>. Every page and syllabus: <a href="${SITE}/llms.txt">${SITE}/llms.txt</a>.</small></p>`,
+    `<p><small>Plain text of this event: <a href="${SITE}/md/syllabi/${esc(route.syllabus)}/${esc(ev.id)}.md">${SITE}/md/syllabi/${esc(route.syllabus)}/${esc(ev.id)}.md</a>. Every page and syllabus: <a href="${SITE}/llms.txt">${SITE}/llms.txt</a>.</small></p>`,
     `</article>`,
   ].join('');
-  return { title, description, html, markdown: `${SITE}/md/syllabi/${route.syllabus}.md` };
+  return { title, description, html, markdown: `${SITE}/md/syllabi/${route.syllabus}/${ev.id}.md` };
 }
 
 // index.html with a page's own title, description, preview tags and content.

@@ -69,13 +69,13 @@ ok(out.includes('html.js .psm-prerender { display: none; }') && out.includes("cl
 
 const syllabus = {
   name: 'T-44C P-8',
-  doc: { events: [{ id: 'I2101', title: 'Basic Instruments', items: [{ label: 'Instrument crosscheck', slug: 'instrument-crosscheck' }, { label: 'no page' }] }] },
+  doc: { courseLength: { rows: [{ label: 'USN P-8' }, { label: 'USMC C-130' }] }, postFlows: [{ label: 'E-6' }, { label: 'USMC C-130' }], events: [{ id: 'I2101', title: 'Basic Instruments', items: [{ label: 'Instrument crosscheck', slug: 'instrument-crosscheck' }, { label: 'no page' }] }] },
 };
 const ev = R.renderEvent(syllabus, R.routeOf('/t44c/discuss/e/I2101'));
 ok(ev.title === 'I2101 Basic Instruments discussion items (T-44C P-8) | Pink Sheet Mafia', 'an event page is titled');
-ok(ev.description === 'I2101 discussion items: Instrument crosscheck, no page.', 'and described by its items');
+ok(ev.description === 'T-44C I2101 discussion items: Instrument crosscheck, no page. Pipelines: USN P-8, USMC C-130, E-6.', 'and described by its items and pipelines');
 ok(ev.html.includes('<a href="/t44c/discuss/instrument-crosscheck">Instrument crosscheck</a>') && ev.html.includes('<li>no page</li>'), 'its items are linked');
-ok(ev.html.includes('https://pinksheetmafia.com/md/syllabi/t44c-p8.md') && ev.html.includes('/llms.txt'), 'an event page points to its syllabus text and llms.txt');
+ok(ev.html.includes('https://pinksheetmafia.com/md/syllabi/t44c-p8/I2101.md') && ev.html.includes('/llms.txt'), 'an event page points to its own text and llms.txt');
 ok(R.renderEvent(syllabus, R.routeOf('/t44c/discuss/e/X9999')) === null, 'an unknown event is passed through');
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');

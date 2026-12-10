@@ -7,8 +7,9 @@ import {
   newestBrief,
 } from './store.mjs';
 import {
-  itemMarkdown, syllabusMarkdown, schoolIndexMarkdown, llmsTxt, sitemapXml,
-  mdItemKey, mdIndexKey, mdSyllabusKey, PROGRAMS,
+  itemMarkdown, syllabusMarkdown, schoolIndexMarkdown, llmsTxt, sitemapXml, eventMarkdown,
+  eventIndexMarkdown, aboutOf, mdItemKey, mdIndexKey, mdSyllabusKey, mdEventKey, mdEventIndexKey,
+  aboutKey, PROGRAMS,
 } from './agentText.mjs';
 
 // The read path. Every write mirrors the newest version of what it touched to the public
@@ -157,17 +158,36 @@ export async function unmirrorItem(meta) {
 export async function mirrorSyllabus(row, titles) {
   const record = syllabusRecord(row);
   if (!titles) titles = await pageTitles();
+  const titleOf = (slug) => titles?.get(`${record.school}|${slug}`) || null;
   await putJson(syllabusKey(row.syllabusId), record);
-  await putText(
-    mdSyllabusKey(record.id),
-    syllabusMarkdown(record, { titleOf: (slug) => titles?.get(`${record.school}|${slug}`) || null }),
-    'text/markdown',
-  );
+  await putText(mdSyllabusKey(record.id), syllabusMarkdown(record, { titleOf }), 'text/markdown');
+  const about = aboutOf(record);
+  await putJson(aboutKey(record.id), about);
+  // The same school's other syllabi, so an event code two of them share says so.
+  const siblings = [about];
+  for (const s of (await getJson('syllabi/index.json'))?.syllabi || []) {
+    if (s.id === record.id || s.school !== record.school) continue;
+    const a = await getJson(aboutKey(s.id));
+    if (a) siblings.push(a);
+  }
+  await putText(mdEventIndexKey(record.id), eventIndexMarkdown(record), 'text/markdown');
+  // A few hundred small files: written twenty at a time to stay inside the function's timeout.
+  const events = record.doc.events || [];
+  for (let i = 0; i < events.length; i += 20) {
+    await Promise.all(events.slice(i, i + 20).map((e) => putText(
+      mdEventKey(record.id, e.id),
+      eventMarkdown(record, e, { titleOf, siblings }),
+      'text/markdown',
+    )));
+  }
 }
 
+// The event files stay (nothing lists the bucket); nothing links them once the syllabus is gone.
 export async function unmirrorSyllabus(id) {
   await deleteKey(syllabusKey(id));
   await deleteKey(mdSyllabusKey(id));
+  await deleteKey(aboutKey(id));
+  await deleteKey(mdEventIndexKey(id));
 }
 
 // The visible pages, each once (see rebuildItemsIndex), as index entries.
@@ -196,8 +216,13 @@ export const titlesOf = (all, school) => new Map(
 export async function rebuildAgentIndex({ items, syllabi } = {}) {
   items = items || (await getJson('items/index.json'))?.items || [];
   syllabi = syllabi || (await getJson('syllabi/index.json'))?.syllabi || [];
-  await putText('llms.txt', llmsTxt(items, syllabi), 'text/plain');
-  await putText('sitemap.xml', sitemapXml(items, syllabi), 'application/xml');
+  const abouts = [];
+  for (const s of syllabi) {
+    const a = await getJson(aboutKey(s.id));
+    if (a) abouts.push(a);
+  }
+  await putText('llms.txt', llmsTxt(items, syllabi, abouts), 'text/plain');
+  await putText('sitemap.xml', sitemapXml(items, syllabi, abouts), 'application/xml');
   for (const school of Object.keys(PROGRAMS)) {
     const mine = items.filter((x) => x.school === school);
     if (mine.length) await putText(mdIndexKey(school), schoolIndexMarkdown(school, mine), 'text/markdown');
