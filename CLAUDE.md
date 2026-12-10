@@ -194,7 +194,14 @@ Code in `src/components/discuss/` (route shell `Discuss.js`, `ItemPage.js`, `Eve
   `node tools/agent-text-api-test.mjs`). `public/_redirects` proxies `/md/*`, `/llms.txt` and
   `/sitemap.xml` to the bucket. The other index is read back from the mirror, never by scanning
   a table on a page save. Legacy un-namespaced keys write no markdown. Existing pages first get
-  theirs from `rebuild-index` `{ what: 'all', remirror: true }`.
+  theirs from `rebuild-index` `{ what: 'all', remirror: true }`, which runs past the Lambda's
+  30 s timeout: run it locally against AWS.
+- **Server-rendered item and event pages** (since 2026-12-09): the Netlify Edge Function
+  `netlify/edge-functions/prerender.js` answers `/<program>/discuss/<slug>` and `/e/<event>`
+  (and `/s/<id>/e/<event>`) with the page's title, description, preview tags, canonical and
+  text in `#root`, read from the mirror (`lib/render.js`, pure; `node tools/prerender-test.mjs`).
+  `index.html` hides `.psm-prerender` once its script runs, and the app replaces `#root`. On
+  any failure it serves the plain shell. Tab titles in the app: `discuss/pageTitle.js`.
 
 ### Outdated marks
 

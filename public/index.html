@@ -15,8 +15,12 @@
           document.documentElement.setAttribute('data-theme', t);
           document.documentElement.style.colorScheme = t;
         } catch (e) {}
+        // A discussion page arrives with its text already in #root for readers that run no
+        // script (netlify/edge-functions/prerender.js); the app replaces it, so hide it here.
+        document.documentElement.classList.add('js');
       })();
     </script>
+    <style>html.js .psm-prerender { display: none; }</style>
     <!-- iOS Safari ignores the .ico; it takes a PNG. ?v= makes phones that cached an old icon fetch again. -->
     <link rel="icon" type="image/png" sizes="96x96" href="%PUBLIC_URL%/favicon-96x96.png?v=2" />
     <link rel="icon" type="image/png" sizes="32x32" href="%PUBLIC_URL%/favicon-32x32.png?v=2" />
@@ -25,8 +29,13 @@
     <meta name="theme-color" content="#01202C" />
     <meta
       name="description"
-      content="High quality, community-built gouge for naval aviation training"
+      content="Free, community-built study tool for naval aviation flight training: NIFE, Primary (T-6B) and Advanced (T-44C, T-54A, TH-73A) discussion items, briefs, EPs and limits, systems and more."
     />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Pink Sheet Mafia" />
+    <meta property="og:title" content="Pink Sheet Mafia" />
+    <meta property="og:description" content="Free, community-built study tool for naval aviation flight training." />
+    <meta property="og:image" content="https://pinksheetmafia.com/logo512.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/apple-touch-icon.png?v=2" />
     <!--
       manifest.json provides metadata used when your web app is installed on a
@@ -42,10 +51,10 @@
       work correctly both with client-side routing and a non-root public URL.
       Learn how to configure a non-root public URL by running `npm run build`.
     -->
-    <title>PSM</title>
+    <title>Pink Sheet Mafia</title>
   </head>
   <body>
-    <noscript>High quality, community buiilt gouge for naval aviation training</noscript>
+    <noscript>Pink Sheet Mafia: free, community-built gouge for naval aviation training. This site needs JavaScript.</noscript>
     <!-- Hidden duplicate of the React feedback form so Netlify's build bot
          registers the form and its fields. Keep field names in sync with
          src/components/Footer.js -->

@@ -8,6 +8,7 @@ import CreatePanel from './edit/CreatePanel';
 import { EditLink } from './edit/EditLink';
 import { SlugOptions } from './edit/fields';
 import { programLabel } from './program';
+import { usePageTitle } from './pageTitle';
 
 // Where an `href` row sends the reader, named for the badge beside it. There is more than
 // one destination now — the EPs live on one tab and the course rules on another — so the
@@ -33,6 +34,7 @@ function EventHub({ event }) {
   const meta = [event.block, event.media, event.hours != null && `${event.hours} hrs`].filter(Boolean);
   const busy = !!editing;
   const canEdit = !!s.record;
+  usePageTitle(`${event.id}${event.title ? ` ${event.title}` : ''} discussion items`);
 
   return (
     <div className="discuss-layout discuss-layout--plain">

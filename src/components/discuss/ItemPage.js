@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
+import { usePageTitle } from './pageTitle';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { generatedFor } from './GENERATED';
 import { getItemMeta } from './registry';
@@ -824,6 +825,7 @@ function ItemPage({ record, readOnly = false, banner = null }) {
   const unfold = (id) => setUnfolded((prev) => new Set(prev).add(id));
   // A link straight to a folded section (or something inside it) opens that section.
   const hashId = decodeURIComponent((location.hash || '').slice(1));
+  usePageTitle(item.title);
   useEffect(() => {
     if (!hashId) return;
     const owner = (item.sections || []).find(
