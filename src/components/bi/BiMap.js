@@ -25,12 +25,28 @@ export function useSize(first) {
   return [svg, size];
 }
 
-// The letters, each clear of the ones before it.
-export function Marks({ at, up, onJump }) {
+// The letters, each clear of the ones before it: one that would sit on another is slid on along
+// `path` (the line drawn, in screen points), so it stays on the line the letters come in order on
+// (the user), however far that is from its own place.
+export function Marks({ at, path, onJump }) {
   const placed = [];
+  const clash = (p) => placed.some((q) => Math.hypot(q.cx - p.cx, q.cy - p.cy) < 2 * DOT);
   at.forEach((m) => {
     const p = { ...m };
-    while (placed.some((q) => Math.hypot(q.cx - p.cx, q.cy - p.cy) < 2 * DOT)) { if (up) p.cy -= DOT; else p.cx += 2 * DOT + 2; }
+    if (clash(p)) {
+      // From the nearest point of the line on, a pixel at a time.
+      let i = 0;
+      path.forEach((q, j) => { if (Math.hypot(q.x - p.cx, q.y - p.cy) < Math.hypot(path[i].x - p.cx, path[i].y - p.cy)) i = j; });
+      let at0 = { x: path[i].x, y: path[i].y };
+      for (let j = i + 1; j < path.length && clash(p); j += 1) {
+        const len = Math.hypot(path[j].x - at0.x, path[j].y - at0.y);
+        for (let d = 1; d <= len && clash(p); d += 1) {
+          p.cx = at0.x + ((path[j].x - at0.x) * d) / len;
+          p.cy = at0.y + ((path[j].y - at0.y) * d) / len;
+        }
+        at0 = { x: path[j].x, y: path[j].y };
+      }
+    }
     placed.push(p);
   });
   return placed.map((m) => {
@@ -68,7 +84,7 @@ export default function BiMap({ ideal, marks, track, s, onJump }) {
     <svg ref={svg} viewBox={`0 0 ${w} ${h}`} className="bi-map" aria-label="The pattern from above, heading 360 up">
       <polyline className="bi-map-ideal" points={line(ideal)} />
       <polyline className="bi-map-track" points={line([...track, s])} />
-      <Marks at={marks.map((m) => ({ ...m, cx: px(m), cy: py(m) }))} onJump={onJump} />
+      <Marks at={marks.map((m) => ({ ...m, cx: px(m), cy: py(m) }))} path={ideal.map((p) => ({ x: px(p), y: py(p) }))} onJump={onJump} />
       <g className="ptw-ac" transform={`translate(${px(s)} ${py(s)}) rotate(${s.hdg - 90}) scale(0.6)`}>
         <T44C aob={s.bank} />
       </g>

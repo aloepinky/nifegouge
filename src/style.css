@@ -5750,6 +5750,15 @@ textarea.incorrect-answer {
 
 .discuss-ep > .discuss-nwc { margin-left: -22px; }
 
+/* A checklist's condition line ("If fire is confirmed:"): no number, set flush with the
+   numbers, italic as the checklist prints it. */
+.discuss-decision {
+  list-style: none;
+  margin: 8px 0 5px -22px;
+  font-style: italic;
+  font-weight: 600;
+}
+
 .discuss-nwc--warning {
   background: var(--bad-bg-e6d4d4);
   border: 2px solid #ef5350;
@@ -6949,6 +6958,9 @@ textarea.incorrect-answer {
   align-items: flex-start;
   gap: 8px;
 }
+
+/* A decision line is italic in the editor as on the page. */
+.discuss-editor-listrow--decision textarea { font-style: italic; }
 
 .discuss-editor-listmark {
   flex: 0 0 auto;
@@ -13877,19 +13889,22 @@ text.bi-grid,
   justify-content: center;
 }
 
+/* The STALL WARNING light as the cockpit poster draws it: a grey lens in a black bezel, black
+   letters on two lines; light red when lit. Hardware, so the same in both themes. */
 .bi-lamp {
-  padding: 4px 14px;
-  border: 1px solid #444444;
-  border-radius: 3px;
-  background: #1a1a1a;
-  color: #4a2a2a;
-  font: 700 14px Arial, Helvetica, sans-serif;
-  letter-spacing: 0.08em;
+  padding: 5px 10px;
+  border: 4px solid #1c1c1c;
+  border-radius: 4px;
+  background: #a9a39b;
+  color: #1a1a1a;
+  font: 700 12px/1.1 Arial, Helvetica, sans-serif;
+  text-align: center;
 }
 
 .bi-lamp--on {
-  background: #d81e1e;
-  color: #ffffff;
+  background: #ff9a94;
+  color: #3a0a0a;
+  box-shadow: 0 0 10px 2px rgba(255, 110, 100, 0.55);
 }
 
 .bi-config {

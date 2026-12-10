@@ -1027,7 +1027,8 @@ The aircraft goes where it is flown, over a faint line of the pattern flown righ
   source is VOR1 flagged red: course pointer, 315 until typed over (the
   user), no deviation bar, scale or TO/FROM. The heading bug has only Next and Sync; the altitude
   bug's Next is the next target altitude on the chart, the Charlie's 5,000 at e and 7,000 at h
-  included, by the clock alone (`nextLevel`): in a level it is already the one after. Beside the map is the side view (`BiProfile.js`).
+  included, by the clock alone (`nextLevel`): in a level it is already the one after. The stopwatch
+  beside the buttons can be hidden (`showClock`), leaving the PFD's ET as the clock (the user). Beside the map is the side view (`BiProfile.js`).
 - The letters' circles on the map jump there (`marksOf`), five seconds before, the clock running at
   the FTI's time. The map is to scale, so unlike the FTI's figure the Bravo's circles overlap. Dark in both themes. Its pitch scale is wider than the aircraft's.
 - The airspeed tape's low speed cue (Fig. 20.3-4 item 8) runs up to `issOf`: Fig. 11.7-1's 9,000 lb stall
@@ -1053,7 +1054,7 @@ The aircraft goes where it is flown, over a faint line of the pattern flown righ
   no clock, the map off until shown (`showFreeMap`); Next steps through `stepsOf` in order (the ME FTI §104.4 entries' torque and bank, ending in
   max continuous, 1520; §202.1's recovery). Flaps (up, approach, full) and gear are their own buttons on two
   engines; their drag and nose are the site's estimates. Stall speeds are NATOPS Fig. 11.7-1 at 9,000 lb
-  (`stallSpeed`, bank and power included); the STALL light 7 kt above, the buffet (the instrument shakes)
+  (`stallSpeed`, bank and power included); the STALL WARNING light (grey lens, light red lit, as the poster) 7 kt above, the buffet (the instrument shakes)
   4 above clean (the user's) and with the stall at full flaps. Indications only (the user): stalled, it sinks
   and rocks its wings but never breaks. An unusual attitude is set up with the instruments covered
   (`unusualAttitude`, 3 s), then "Your controls".

@@ -38,7 +38,7 @@ export default function BiProfile({ profile, marks, track, now, onJump }) {
       {mins.map((t) => <text key={t} className="bi-grid" x={px({ t })} y={h - 8} textAnchor="middle">{`${t / 60}:00`}</text>)}
       <polyline className="bi-map-ideal" points={line(profile.line)} />
       <polyline className="bi-map-track" points={line(flown)} />
-      <Marks up at={profile.marks.map((m, i) => ({ ...marks[i], cx: px(m), cy: py(m) }))} onJump={onJump} />
+      <Marks at={profile.marks.map((m, i) => ({ ...marks[i], cx: px(m), cy: py(m) }))} path={profile.line.map((p) => ({ x: px(p), y: py(p) }))} onJump={onJump} />
       <circle className="bi-now" cx={px(now)} cy={py(now)} r={5} />
     </svg>
   );

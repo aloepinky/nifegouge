@@ -17,7 +17,7 @@ const SPEEDS = [1, 2, 5];
 const FREE_LINE = [{ x: 0, y: 0 }];
 // The engine simulated feathered in the Yankee: NATOPS's zero thrust torque at 1900 rpm.
 const ZERO_THRUST = 100;
-const DEFAULT = { pattern: 'oscar', firstTurn: 'left', dead: 'left', speed: 1, drift: true, showMap: true, showFreeMap: false, showSet: false, tune: tuneFrom(null), esis: false, stall: 'clean' };
+const DEFAULT = { pattern: 'oscar', firstTurn: 'left', dead: 'left', speed: 1, drift: true, showMap: true, showFreeMap: false, showSet: false, showClock: true, tune: tuneFrom(null), esis: false, stall: 'clean' };
 const STORE = 'biSettings';
 
 function load() {
@@ -34,6 +34,8 @@ function load() {
       // The maneuvers have no pattern to show, so their map starts off.
       showFreeMap: v.showFreeMap === true,
       showSet: v.showSet === true,
+      // Hidden, the PFD's ET is the only clock.
+      showClock: v.showClock !== false,
       esis: v.esis === true,
       stall: STALLS.some((x) => x.id === v.stall) ? v.stall : 'clean',
     };
@@ -497,7 +499,7 @@ export default function BiPatterns() {
         </div>
         <div className="bi-side">
           <div className="bi-lamps">
-            <span className={`bi-lamp${warning.warn ? ' bi-lamp--on' : ''}`} role="status" aria-label={warning.warn ? 'Stall warning on' : 'Stall warning off'}>STALL</span>
+            <span className={`bi-lamp${warning.warn ? ' bi-lamp--on' : ''}`} role="status" aria-label={warning.warn ? 'Stall warning on' : 'Stall warning off'}>STALL<br />WARNING</span>
           </div>
           <div className="bi-trqs">
             <Torquemeter value={torqueOf('left')} label="Left" />
@@ -539,7 +541,10 @@ export default function BiPatterns() {
           </section>
           {!untimed && !free && (
             <section className="bi-panel bi-clock">
-              <span className="inav-clock-time" aria-label="Stopwatch">{clock(now)}</span>
+              {opt.showClock && <span className="inav-clock-time" aria-label="Stopwatch">{clock(now)}</span>}
+              <button type="button" className="inav-btn inav-btn--small" onClick={() => setOpt({ ...opt, showClock: !opt.showClock })}>
+                {opt.showClock ? 'Hide' : 'Show stopwatch'}
+              </button>
             </section>
           )}
           <section className="bi-panel">

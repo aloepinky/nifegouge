@@ -309,9 +309,13 @@ function BulletRow({
   const subs = bullet.sub || [];
   const setSubs = (next) => onChange({ ...bullet, sub: next.length ? next : undefined });
   const nwc = ep && bullet.kind;
-  let marker = depth === 0 && numbered ? `${index + 1}.` : '•';
-  if (ep && depth === 0) marker = stepMarker;
+  // A decision line takes no number; only a numbered list or an EP has one to take.
+  const canDecide = depth === 0 && (numbered || ep) && !nwc;
+  const decision = canDecide && bullet.decision;
+  let marker = '•';
+  if (depth === 0 && (numbered || ep)) marker = stepMarker || (bullet.kind ? NWC_LABELS[bullet.kind] : '');
   if (nwc) marker = NWC_LABELS[bullet.kind];
+  if (decision) marker = 'if';
 
   const addSub = (extra) => {
     const id = newSubBulletId(item, bullet);
@@ -335,6 +339,23 @@ function BulletRow({
             {NWC_KINDS.map((k) => <option key={k} value={k}>{NWC_LABELS[k].toLowerCase()}</option>)}
           </select>
         )}
+        {canDecide && (
+          <select
+            className="discuss-editor-select"
+            value={decision ? 'decision' : 'step'}
+            onChange={(e) => {
+              const next = { ...bullet };
+              if (e.target.value === 'decision') next.decision = true;
+              else delete next.decision;
+              onChange(next);
+            }}
+            aria-label="Step or decision"
+            title='A decision line, such as "If fire is confirmed:", is not numbered'
+          >
+            <option value="step">{ep ? 'step' : 'numbered'}</option>
+            <option value="decision">decision</option>
+          </select>
+        )}
         <RefsPicker
           refs={bullet.refs}
           references={references}
@@ -346,11 +367,11 @@ function BulletRow({
           count={count}
           onMove={onMove}
           onRemove={onRemove}
-          what={nwc ? NWC_LABELS[bullet.kind].toLowerCase() : depth ? 'sub-item' : ep ? 'step' : 'list item'}
+          what={nwc ? NWC_LABELS[bullet.kind].toLowerCase() : decision ? 'decision' : depth ? 'sub-item' : ep ? 'step' : 'list item'}
         />
       </div>
-      <div className="discuss-editor-listrow">
-        <span className={`discuss-editor-listmark${nwc ? ' discuss-editor-listmark--nwc' : ''}`} aria-hidden="true">{marker}</span>
+      <div className={`discuss-editor-listrow${decision ? ' discuss-editor-listrow--decision' : ''}`}>
+        <span className={`discuss-editor-listmark${nwc || decision ? ' discuss-editor-listmark--nwc' : ''}`} aria-hidden="true">{marker}</span>
         <Grow value={bullet.text} onChange={(v) => onChange({ ...bullet, text: v })} />
       </div>
 
@@ -477,7 +498,7 @@ function SectionEditor({
     return fromEp(prev, next === 'numbered');
   });
   let stepCount = 0;
-  const stepMarkers = items.map((b) => (b.kind ? null : `${++stepCount}.`));
+  const stepMarkers = items.map((b) => (b.kind || b.decision ? null : `${++stepCount}.`));
 
   return (
     <div
@@ -628,8 +649,10 @@ function SectionEditor({
           <p className="discuss-editor-hint">
             {BOLD_HINT}{' '}
             {s.ep
-              ? 'An emergency procedure numbers its steps and contains all notes, warnings and cautions.'
-              : 'Number a list when its order matters.'}
+              ? 'An emergency procedure numbers its steps and contains all notes, warnings and cautions. Set a condition line such as "If fire is confirmed:" to decision so it takes no number.'
+              : s.numbered
+                ? 'Number a list when its order matters. Set a condition line such as "If fire is confirmed:" to decision so it takes no number.'
+                : 'Number a list when its order matters.'}
           </p>
           {items.map((b, i) => (
             <BulletRow
@@ -668,6 +691,16 @@ function SectionEditor({
         >
           {s.ep ? '+ step' : '+ list item'}
         </button>
+        {(s.ep || s.numbered) && (
+          <button
+            type="button"
+            className="discuss-editor-add"
+            title='A condition line, such as "If fire is confirmed:", that takes no number'
+            onClick={() => addBlock('items', { id: newBulletId(scope, s, s.id), decision: true, text: '' })}
+          >
+            + decision
+          </button>
+        )}
         {items.length === 0 && (
           <button
             type="button"

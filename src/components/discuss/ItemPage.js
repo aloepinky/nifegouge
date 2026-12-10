@@ -333,17 +333,39 @@ function SectionBody({ block, showCite, collapsed }) {
 // a numbered list once counted a caution as a step, and a bulleted one dropped its label, on
 // every page that wrote a procedure without the EP flag. In a numbered list every step carries
 // an explicit `value`, because an NWC is an <li> of the same list and must not take a number.
+// A `decision` entry ("If fire is confirmed:", "After touchdown:") is the checklist's condition
+// line: printed between the steps, unnumbered, so the steps under it keep the publication's
+// numbers. Before it existed such a line was written as a step and every step after it was one
+// too high.
 function StepList({ items, numbered, showCite }) {
   let step = 0;
   const List = numbered ? 'ol' : 'ul';
   return (
     <List className="discuss-list discuss-ep">
-      {items.map((entry) => (
-        entry.kind
-          ? <Nwc key={entry.id} entry={entry} showCite={showCite} />
-          : <Bullet key={entry.id} item={entry} showCite={showCite} value={numbered ? ++step : undefined} />
-      ))}
+      {items.map((entry) => {
+        if (entry.kind) return <Nwc key={entry.id} entry={entry} showCite={showCite} />;
+        if (entry.decision) return <Decision key={entry.id} entry={entry} showCite={showCite} />;
+        return <Bullet key={entry.id} item={entry} showCite={showCite} value={numbered ? ++step : undefined} />;
+      })}
     </List>
+  );
+}
+
+function Decision({ entry, showCite }) {
+  return (
+    <li className="discuss-decision">
+      {inline(entry.text)}
+      {showCite && <Cite refs={entry.refs} />}
+      {entry.sub && entry.sub.length > 0 && (
+        <ul className="discuss-sublist">
+          {entry.sub.map((s) => (
+            s.kind
+              ? <Nwc key={s.id} entry={s} showCite={showCite} />
+              : <Bullet key={s.id} item={s} showCite={showCite} />
+          ))}
+        </ul>
+      )}
+    </li>
   );
 }
 
