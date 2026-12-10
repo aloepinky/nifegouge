@@ -47,7 +47,10 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
 };
 
-const TYPES = { '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png' };
+const TYPES = {
+  '.json': 'application/json', '.webp': 'image/webp', '.png': 'image/png',
+  '.md': 'text/markdown; charset=utf-8', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8',
+};
 
 function readBody(req) {
   return new Promise((resolve) => {

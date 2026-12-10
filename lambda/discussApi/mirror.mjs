@@ -1,11 +1,15 @@
-import { gzipSync } from 'node:zlib';
-import { PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { gzipSync, gunzipSync } from 'node:zlib';
+import { PutObjectCommand, DeleteObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3';
 import { getS3, presignPut, CONFIG } from './clients.mjs';
 import { itemId, splitItemId, isNamespaced } from './namespace.mjs';
 import {
   listItemMetas, listSyllabi, newestSyllabus, listJetLogMetas, newestJetLog, listBriefMetas,
   newestBrief,
 } from './store.mjs';
+import {
+  itemMarkdown, syllabusMarkdown, schoolIndexMarkdown, llmsTxt, sitemapXml,
+  mdItemKey, mdIndexKey, mdSyllabusKey, PROGRAMS,
+} from './agentText.mjs';
 
 // The read path. Every write mirrors the newest version of what it touched to the public
 // bucket as pre-gzipped JSON, and the site reads only from here — no Lambda in the way of a
@@ -22,6 +26,7 @@ import {
 //   briefs/index.json     { generatedAt, briefs: [{ id, title, short, aircraft, school, unit?, order, rev, updatedAt }] }
 //   briefs/<id>.json      { id, rev, updatedAt, author, summary, brief }
 //   figures/<slug>/<stamp>-<name>.webp
+//   md/..., llms.txt, sitemap.xml    the same pages as plain text, for agents (agentText.mjs)
 //
 // The jet log index carries what the list on the jet log page draws — a name, where it is
 // filed and its mode — and not the document, which is fetched when a log is applied. At the
@@ -34,6 +39,29 @@ export async function putJson(key, value) {
     Body: gzipSync(Buffer.from(JSON.stringify(value))),
     ContentType: 'application/json',
     ContentEncoding: 'gzip',
+    CacheControl: 'no-cache',
+  }));
+}
+
+// A mirrored JSON file read back, or null if there is none.
+export async function getJson(key) {
+  try {
+    const out = await getS3().send(new GetObjectCommand({ Bucket: CONFIG.bucket, Key: key }));
+    const bytes = Buffer.from(await out.Body.transformToByteArray());
+    return JSON.parse((bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes).toString('utf8'));
+  } catch (error) {
+    if (error.name === 'NoSuchKey' || error.name === 'NotFound') return null;
+    throw error;
+  }
+}
+
+// Plain text, uncompressed: a crawler that sends no Accept-Encoding still reads it.
+export async function putText(key, body, type) {
+  await getS3().send(new PutObjectCommand({
+    Bucket: CONFIG.bucket,
+    Key: key,
+    Body: Buffer.from(body, 'utf8'),
+    ContentType: `${type}; charset=utf-8`,
     CacheControl: 'no-cache',
   }));
 }
@@ -102,27 +130,90 @@ export function indexEntry(meta) {
   };
 }
 
-export async function mirrorItem(meta, row) {
-  await putJson(itemKey(meta.slug), itemRecord(meta, row));
+// `titles` (slug -> title, this school's) names the pages a page links to; without it the
+// markdown names them by their slug.
+export async function mirrorItem(meta, row, titles) {
+  const record = itemRecord(meta, row);
+  await putJson(itemKey(meta.slug), record);
+  // A legacy key (from before schools were part of a page's identity) is the twin of a
+  // namespaced page; its text would overwrite the live page's, so it has none.
+  if (!isNamespaced(meta.slug)) return;
+  const school = record.item.school || (meta.flags || {}).school;
+  if (!titles) titles = titlesOf(await pageTitles(), school);
+  await putText(
+    mdItemKey(school, record.slug),
+    itemMarkdown(record, { titleOf: (slug) => titles?.get(slug) || null, mirrorUrl: CONFIG.mirrorUrl }),
+    'text/markdown',
+  );
 }
 
-export async function mirrorSyllabus(row) {
-  await putJson(syllabusKey(row.syllabusId), syllabusRecord(row));
+// Taking a page off the mirror takes its text with it.
+export async function unmirrorItem(meta) {
+  await deleteKey(itemKey(meta.slug));
+  const { ns, slug } = splitItemId(meta.slug);
+  if (ns) await deleteKey(`md/${ns}/${slug}.md`);
+}
+
+export async function mirrorSyllabus(row, titles) {
+  const record = syllabusRecord(row);
+  if (!titles) titles = await pageTitles();
+  await putJson(syllabusKey(row.syllabusId), record);
+  await putText(
+    mdSyllabusKey(record.id),
+    syllabusMarkdown(record, { titleOf: (slug) => titles?.get(`${record.school}|${slug}`) || null }),
+    'text/markdown',
+  );
+}
+
+export async function unmirrorSyllabus(id) {
+  await deleteKey(syllabusKey(id));
+  await deleteKey(mdSyllabusKey(id));
+}
+
+// The visible pages, each once (see rebuildItemsIndex), as index entries.
+async function visibleItems() {
+  const all = (await listItemMetas()).filter((m) => !m.hidden);
+  const taken = new Set(all.filter((m) => isNamespaced(m.slug)).map((m) => m.slug));
+  return all.filter((m) => (
+    isNamespaced(m.slug) || !taken.has(itemId((m.flags || {}).school, m.slug))
+  ));
+}
+
+// slug -> title for every visible page, keyed `${school}|${slug}`, read from the mirror's
+// index (a GET, not a table scan).
+export async function pageTitles() {
+  const out = new Map();
+  for (const e of (await getJson('items/index.json'))?.items || []) out.set(`${e.school}|${e.slug}`, e.title);
+  return out;
+}
+export const titlesOf = (all, school) => new Map(
+  [...all].filter(([k]) => k.startsWith(`${school}|`)).map(([k, v]) => [k.slice(school.length + 1), v]),
+);
+
+// llms.txt, sitemap.xml and each school's A-to-Z list, from the two indexes. Each rebuild
+// passes the list it just wrote and the other is read back from the mirror: scanning the
+// syllabus table on every page save would read every revision of every chart.
+export async function rebuildAgentIndex({ items, syllabi } = {}) {
+  items = items || (await getJson('items/index.json'))?.items || [];
+  syllabi = syllabi || (await getJson('syllabi/index.json'))?.syllabi || [];
+  await putText('llms.txt', llmsTxt(items, syllabi), 'text/plain');
+  await putText('sitemap.xml', sitemapXml(items, syllabi), 'application/xml');
+  for (const school of Object.keys(PROGRAMS)) {
+    const mine = items.filter((x) => x.school === school);
+    if (mine.length) await putText(mdIndexKey(school), schoolIndexMarkdown(school, mine), 'text/markdown');
+  }
 }
 
 export async function rebuildItemsIndex() {
-  const all = (await listItemMetas()).filter((m) => !m.hidden);
   // Through the migration a page exists at both its namespaced key and the bare one it had
   // before schools were part of the identity. The namespaced row is the page; its legacy twin
-  // is dropped so the index does not list the same page twice.
-  const taken = new Set(all.filter((m) => isNamespaced(m.slug)).map((m) => m.slug));
-  const metas = all.filter((m) => (
-    isNamespaced(m.slug) || !taken.has(itemId((m.flags || {}).school, m.slug))
-  ));
+  // is dropped so the index does not list the same page twice (visibleItems).
+  const metas = await visibleItems();
   await putJson('items/index.json', {
     generatedAt: new Date().toISOString(),
     items: metas.map(indexEntry),
   });
+  await rebuildAgentIndex({ items: metas.map(indexEntry) });
   return metas.length;
 }
 
@@ -132,6 +223,7 @@ export async function rebuildSyllabiIndex() {
     generatedAt: new Date().toISOString(),
     syllabi: rows.map(syllabusEntry),
   });
+  await rebuildAgentIndex({ syllabi: rows.map(syllabusEntry) });
   return rows.length;
 }
 
@@ -236,9 +328,10 @@ export async function remirrorBriefs() {
 // existed first reach it.
 export async function remirrorSyllabi() {
   const rows = (await listSyllabi()).filter((r) => !r.hidden);
+  const titles = await pageTitles();
   for (const r of rows) {
     const newest = await newestSyllabus(r.syllabusId);
-    if (newest && !newest.hidden) await mirrorSyllabus(newest);
+    if (newest && !newest.hidden) await mirrorSyllabus(newest, titles);
   }
   return rows.length;
 }

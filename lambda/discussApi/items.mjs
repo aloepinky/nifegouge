@@ -6,7 +6,7 @@ import {
   setRevisionAuthor,
 } from './store.mjs';
 import {
-  mirrorItem, rebuildItemsIndex, itemRecord, itemKey, deleteKey, presignFigure,
+  mirrorItem, unmirrorItem, rebuildItemsIndex, itemRecord, presignFigure,
 } from './mirror.mjs';
 import { checkItem, checkSlug } from './lint.mjs';
 import { relinkEvent } from './syllabi.mjs';
@@ -311,7 +311,7 @@ export async function hideItemHandler(event) {
   if (!key) throw new HttpError(404, 'No such item');
   await setItemHidden(key, hidden);
   if (hidden) {
-    await deleteKey(itemKey(key));
+    await unmirrorItem({ slug: key });
   } else {
     const found = await newestItem(key);
     if (found) await mirrorItem(found.meta, found.row);

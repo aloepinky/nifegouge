@@ -187,6 +187,14 @@ Code in `src/components/discuss/` (route shell `Discuss.js`, `ItemPage.js`, `Eve
   WebP in browser → presigned PUT under `figures/<slug>/` (Safari refused).
 - **Deploy**: one push to `main` deploys both Lambda and site. Function, tables, bucket and API
   route are created by hand once (`lambda/discussApi/README.md`).
+- **Plain text for AI agents** (since 2026-12-09, the user: everything reachable by link goes
+  in, unlisted programs included): every mirror write of a page or syllabus also writes
+  markdown (`md/<school ns>/<slug>.md`, `md/syllabi/<id>.md`), and every index rebuild writes
+  `md/<school ns>/index.md`, `llms.txt` and `sitemap.xml` (`agentText.mjs`, pure; tested by
+  `node tools/agent-text-api-test.mjs`). `public/_redirects` proxies `/md/*`, `/llms.txt` and
+  `/sitemap.xml` to the bucket. The other index is read back from the mirror, never by scanning
+  a table on a page save. Legacy un-namespaced keys write no markdown. Existing pages first get
+  theirs from `rebuild-index` `{ what: 'all', remirror: true }`.
 
 ### Outdated marks
 

@@ -21,6 +21,7 @@ import {
 } from './briefs.mjs';
 import {
   rebuildItemsIndex, rebuildSyllabiIndex, remirrorSyllabi, mirrorItem, rebuildJetLogsIndex,
+  pageTitles, titlesOf,
   remirrorJetLogs, rebuildBriefsIndex, remirrorBriefs,
 } from './mirror.mjs';
 import { listItemMetas, newestItem } from './store.mjs';
@@ -128,10 +129,12 @@ async function rebuildIndexHandler(event) {
   const out = {};
   if (what === 'items' || what === 'all') {
     if (body.remirror) {
+      const titles = await pageTitles();
       for (const meta of await listItemMetas()) {
         if (meta.hidden) continue;
         const found = await newestItem(meta.slug);
-        if (found) await mirrorItem(found.meta, found.row);
+        const school = JSON.parse(found?.row.docJson || '{}').school || (meta.flags || {}).school;
+        if (found) await mirrorItem(found.meta, found.row, titlesOf(titles, school));
       }
     }
     out.items = await rebuildItemsIndex();

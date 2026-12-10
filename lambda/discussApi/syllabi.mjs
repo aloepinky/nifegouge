@@ -3,7 +3,7 @@ import {
 } from './http.mjs';
 import { newestSyllabus, putSyllabus, listSyllabi, setSyllabusHidden } from './store.mjs';
 import {
-  mirrorSyllabus, rebuildSyllabiIndex, syllabusRecord, syllabusEntry, syllabusKey, deleteKey,
+  mirrorSyllabus, unmirrorSyllabus, rebuildSyllabiIndex, syllabusRecord, syllabusEntry,
 } from './mirror.mjs';
 
 // Syllabus documents: the Delta Primary registry and every JPPT anyone has uploaded. The
@@ -192,7 +192,7 @@ export async function hideSyllabusHandler(event) {
   if (typeof body.id !== 'string') throw new HttpError(400, 'id is required');
   const hidden = !!body.hidden;
   const row = await setSyllabusHidden(body.id, hidden);
-  if (hidden) await deleteKey(syllabusKey(body.id));
+  if (hidden) await unmirrorSyllabus(body.id);
   else await mirrorSyllabus(row);
   await rebuildSyllabiIndex();
   return reply(200, { success: true, id: body.id, hidden });
