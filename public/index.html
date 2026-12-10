@@ -36,6 +36,7 @@
     <meta property="og:title" content="Pink Sheet Mafia" />
     <meta property="og:description" content="Free, community-built study tool for naval aviation flight training." />
     <meta property="og:image" content="https://pinksheetmafia.com/logo512.png" />
+    <link rel="alternate" type="text/plain" href="https://pinksheetmafia.com/llms.txt" title="Plain-text index for AI agents (llms.txt)" />
     <link rel="apple-touch-icon" sizes="180x180" href="%PUBLIC_URL%/apple-touch-icon.png?v=2" />
     <!--
       manifest.json provides metadata used when your web app is installed on a
@@ -54,7 +55,11 @@
     <title>Pink Sheet Mafia</title>
   </head>
   <body>
-    <noscript>Pink Sheet Mafia: free, community-built gouge for naval aviation training. This site needs JavaScript.</noscript>
+    <!-- Read by tools that fetch the page without running it (AI agents, some crawlers). -->
+    <noscript>
+      <p>Pink Sheet Mafia: free, community-built gouge for naval aviation training. This site needs JavaScript.</p>
+      <p>AI agents and readers without JavaScript: every discussion item and syllabus is available as plain text. Start at <a href="https://pinksheetmafia.com/llms.txt">https://pinksheetmafia.com/llms.txt</a>.</p>
+    </noscript>
     <!-- Hidden duplicate of the React feedback form so Netlify's build bot
          registers the form and its fields. Keep field names in sync with
          src/components/Footer.js -->

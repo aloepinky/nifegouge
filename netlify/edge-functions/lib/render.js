@@ -119,10 +119,10 @@ export function renderItem(record, route) {
     numbers,
     ...(item.sections || []).map((s) => block(s, 2, route.base)),
     refs ? `<h2>References</h2><ol>${refs}</ol>` : '',
-    `<p><small>Plain text: <a href="/md/${route.mount.ns}/${esc(route.slug)}.md">markdown</a></small></p>`,
+    `<p><small>Plain text of this page: <a href="${SITE}/md/${route.mount.ns}/${esc(route.slug)}.md">${SITE}/md/${route.mount.ns}/${esc(route.slug)}.md</a>. Every page and syllabus: <a href="${SITE}/llms.txt">${SITE}/llms.txt</a>.</small></p>`,
     `</article>`,
   ].join('');
-  return { title, description, html };
+  return { title, description, html, markdown: `${SITE}/md/${route.mount.ns}/${route.slug}.md` };
 }
 
 // A syllabus record and one of its events -> { title, description, html }, or null.
@@ -144,15 +144,17 @@ export function renderEvent(record, route) {
     `<h1>${esc(ev.id)}${ev.title ? ` ${esc(ev.title)}` : ''}</h1>`,
     ev.ssr ? `<p>Special syllabus requirement: ${esc(ev.ssr)}</p>` : '',
     `<h2>Discussion items</h2><ul>${lis}</ul>`,
+    `<p><small>Plain text of this syllabus: <a href="${SITE}/md/syllabi/${esc(route.syllabus)}.md">${SITE}/md/syllabi/${esc(route.syllabus)}.md</a>. Every page and syllabus: <a href="${SITE}/llms.txt">${SITE}/llms.txt</a>.</small></p>`,
     `</article>`,
   ].join('');
-  return { title, description, html };
+  return { title, description, html, markdown: `${SITE}/md/syllabi/${route.syllabus}.md` };
 }
 
 // index.html with a page's own title, description, preview tags and content.
-export function inject(shell, { title, description, html, url }) {
+export function inject(shell, { title, description, html, url, markdown }) {
   const tags = [
     `<link rel="canonical" href="${esc(url)}" />`,
+    markdown ? `<link rel="alternate" type="text/markdown" href="${esc(markdown)}" />` : '',
     `<meta property="og:type" content="article" />`,
     `<meta property="og:title" content="${esc(title.replace(` | ${SITE_NAME}`, ''))}" />`,
     `<meta property="og:description" content="${esc(description)}" />`,

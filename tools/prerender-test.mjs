@@ -62,6 +62,9 @@ ok(out.includes(`<meta name="description" content="${R.esc(page.description)}" /
 ok((out.match(/og:title/g) || []).length === 1 && out.includes('og:title" content="Full-panel approach-to-stalls (T-44C)"'), 'one og:title, the page\'s');
 ok(out.includes('og:image') && out.includes('rel="canonical" href="https://pinksheetmafia.com/t44c/discuss/full-panel-approach-to-stalls"'), 'keeps the image, adds the canonical address');
 ok(/<div id="root"><article class="psm-prerender">/.test(out), 'the text goes in #root');
+ok(out.includes('<link rel="alternate" type="text/markdown" href="https://pinksheetmafia.com/md/advanced/full-panel-approach-to-stalls.md" />'), 'the head names the markdown copy');
+ok(page.html.includes('<a href="https://pinksheetmafia.com/llms.txt">'), 'an item page points to llms.txt');
+ok(shell.includes('<a href="https://pinksheetmafia.com/llms.txt">') && shell.includes('rel="alternate" type="text/plain" href="https://pinksheetmafia.com/llms.txt"'), 'the shell points agents to llms.txt');
 ok(out.includes('html.js .psm-prerender { display: none; }') && out.includes("classList.add('js')"), 'and is hidden from readers running the app');
 
 const syllabus = {
@@ -72,6 +75,7 @@ const ev = R.renderEvent(syllabus, R.routeOf('/t44c/discuss/e/I2101'));
 ok(ev.title === 'I2101 Basic Instruments discussion items (T-44C P-8) | Pink Sheet Mafia', 'an event page is titled');
 ok(ev.description === 'I2101 discussion items: Instrument crosscheck, no page.', 'and described by its items');
 ok(ev.html.includes('<a href="/t44c/discuss/instrument-crosscheck">Instrument crosscheck</a>') && ev.html.includes('<li>no page</li>'), 'its items are linked');
+ok(ev.html.includes('https://pinksheetmafia.com/md/syllabi/t44c-p8.md') && ev.html.includes('/llms.txt'), 'an event page points to its syllabus text and llms.txt');
 ok(R.renderEvent(syllabus, R.routeOf('/t44c/discuss/e/X9999')) === null, 'an unknown event is passed through');
 
 console.log(failures ? `\n${failures} failed` : '\nall passed');
